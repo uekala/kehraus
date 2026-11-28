@@ -115,11 +115,10 @@ APK Signature Scheme v3.1) belegt, dass der alte ihn bestätigt hat. Updates las
 über die installierte App spielen, Einstellungen und Verlauf bleiben erhalten. Ab Android 13 nimmt
 das Gerät danach keine APK mehr an, die nur mit dem alten Schlüssel signiert ist.
 
-Einrichtung (einmalig, am eigenen Rechner mit JDK und angemeldetem `gh`):
+Einrichtung (einmalig, am eigenen Rechner mit JDK und angemeldetem `gh`, im ausgecheckten Repo):
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/uekala/kehraus/main/tools/setup-android-signing.sh
-bash setup-android-signing.sh
+bash tools/setup-android-signing.sh
 ```
 
 Das Skript holt den alten Schlüssel aus der Git-Historie, erzeugt den neuen und trägt beide als
@@ -128,6 +127,7 @@ Secrets ein (`ANDROID_*`, `ANDROID_OLD_*`) sowie den Fingerabdruck als Variable
 
 | Datei | Zweck |
 |---|---|
+| `tools/signatur.conf` | Repo und alter Schlüssel für die Rotation |
 | `tools/sign-release.sh` | signiert die Release-APK mit Rotation |
 | `tools/verify-apk-signature.sh` | prüft v3.1, Lineage alt → neu und den Fingerabdruck |
 | `tools/signatur-probe.sh` | Probelauf mit Wegwerf-Schlüsseln bei jedem Build |
