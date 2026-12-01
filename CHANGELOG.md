@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- Rückfrage „Alles Empfohlene verschieben?“: Der Hinweis nannte eine Frist, nach der der Papierkorb löscht. Die gibt es nicht – er löscht nur beim Leeren, wie überall sonst in der App steht
 - „Rückgängig“ in der Meldung, nachdem Regeln, Duplikate oder einzelne Dateien in den Papierkorb gewandert sind
 - Rückfrage vor „Endgültig löschen“ einer einzelnen Datei
 - Zurück-Taste führt aus jedem Reiter erst zur Übersicht; im Ordner-Browser der Analyse geht sie erst einen Ordner hoch

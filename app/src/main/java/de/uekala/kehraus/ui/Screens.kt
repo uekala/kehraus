@@ -290,7 +290,7 @@ private fun Overview(vm: MainViewModel, onOpenRules: () -> Unit, onOpenAnalysis:
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         recs.forEach { (id, p) -> KeyValue(id.fullTitle, "${files(p.count)} · ${vm.size(p.bytes)}") }
-                        Dim("Alles landet im Papierkorb und lässt sich dort zurücklegen. Endgültig gelöscht wird erst nach der Frist oder beim Leeren.", size = 13)
+                        Dim("Alles landet im Papierkorb und lässt sich dort zurücklegen. Endgültig gelöscht wird erst, wenn du den Papierkorb leerst.", size = 13)
                     }
                 },
                 confirmButton = {
