@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- Analyse: ähnliche Fotos – Serienbilder und fast gleiche Bilder (etwa dasselbe Foto aus Kamera und WhatsApp) erscheinen als Gruppen mit Vorschaubildern; es bleibt das Foto mit der höchsten Auflösung, bei gleicher Auflösung das schärfste
 - Rückfrage „Alles Empfohlene verschieben?“: Der Hinweis nannte eine Frist, nach der der Papierkorb löscht. Die gibt es nicht – er löscht nur beim Leeren, wie überall sonst in der App steht
 - „Rückgängig“ in der Meldung, nachdem Regeln, Duplikate oder einzelne Dateien in den Papierkorb gewandert sind
 - Rückfrage vor „Endgültig löschen“ einer einzelnen Datei

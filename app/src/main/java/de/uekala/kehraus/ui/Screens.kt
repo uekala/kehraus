@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +93,7 @@ import de.uekala.kehraus.core.Report
 import de.uekala.kehraus.core.RuleConfig
 import de.uekala.kehraus.core.RuleId
 import de.uekala.kehraus.core.Rules
+import de.uekala.kehraus.core.SimilarGroup
 import de.uekala.kehraus.core.TrashEntry
 import de.uekala.kehraus.data.Apps
 import de.uekala.kehraus.data.Storage
@@ -647,6 +649,8 @@ private fun AnalysisScreen(vm: MainViewModel) {
 
             DuplicatesPanel(vm) { confirmAll = true }
 
+            SimilarPanel(vm) { selected = it }
+
             val orphans = vm.orphans.filter { o -> vm.gone.none { it.startsWith(o.path + "/") } }
             if (orphans.isNotEmpty()) {
                 Panel("Reste entfernter Apps") {
@@ -781,6 +785,74 @@ private fun DupRow(vm: MainViewModel, g: DupGroup) {
             Dim("${files(g.copies.size)} doppelt · ${vm.size(g.wasted)} · in ${g.copies.map { it.parent.substringAfterLast('/') }.distinct().joinToString(", ")}", size = 12)
         }
         TextButton(onClick = { vm.trashFiles(g.copies.map { it.path }, MainViewModel.DUPLICATE) }, enabled = !vm.busy) { Text("Weg") }
+    }
+}
+
+/** So viele Gruppen und Fotos je Gruppe werden höchstens gezeigt – jedes Vorschaubild muss erst geladen werden. */
+private const val SIMILAR_GROUPS = 30
+private const val SIMILAR_THUMBS = 12
+
+@Composable
+private fun SimilarPanel(vm: MainViewModel, onFile: (FileInfo) -> Unit) {
+    val all = vm.similar
+    val progress = vm.similarProgress
+    val gone = vm.gone
+    val guard = vm.protection
+    val groups = remember(all, gone, guard) { all.orEmpty().mapNotNull { it.without(gone, guard) } }
+    Panel("Ähnliche Fotos") {
+        Dim(
+            "Serienbilder und fast gleiche Fotos, etwa dasselbe Bild aus Kamera und WhatsApp. Verglichen wird das " +
+                "Aussehen, nicht der Inhalt Byte für Byte – bitte jede Gruppe ansehen.",
+            size = 12,
+        )
+        if (progress != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Dim(progress, Modifier.weight(1f))
+                TextButton(onClick = { vm.cancelSimilar() }) { Text("Abbrechen") }
+            }
+        } else {
+            OutlinedButton(onClick = { vm.findSimilar() }, enabled = !vm.busy && vm.analyzing == null) {
+                Text(if (all == null) "Ähnliche Fotos suchen" else "Neu suchen")
+            }
+            if (all == null) Dim("Beim ersten Mal wird jedes Foto einmal gelesen. Bei vielen Fotos dauert das einige Minuten, danach geht es schnell.", size = 12)
+        }
+        when {
+            all == null -> Unit
+            groups.isEmpty() -> Dim("Keine ähnlichen Fotos gefunden.")
+            else -> {
+                Text("${groups.size} Gruppen · ${vm.size(groups.sumOf { it.bytes })} einsparbar", color = Accent)
+                Dim("Es bleibt jeweils das Foto mit der höchsten Auflösung, bei gleicher Auflösung das schärfste. Ein Tipp auf ein Bild zeigt es größer.", size = 12)
+                groups.take(SIMILAR_GROUPS).forEach { g -> SimilarRow(vm, g, onFile) }
+                if (groups.size > SIMILAR_GROUPS) Dim("… und ${groups.size - SIMILAR_GROUPS} weitere Gruppen", size = 12)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SimilarRow(vm: MainViewModel, g: SimilarGroup, onFile: (FileInfo) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            (listOf(g.keep) + g.others).take(SIMILAR_THUMBS).forEachIndexed { i, p ->
+                Column(
+                    Modifier.clickable { onFile(FileInfo(p.path, p.size, p.modified)) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Thumb(File(p.path), p.name, 72)
+                    if (i == 0) Text("bleibt", color = Accent, fontSize = 12.sp) else Dim(vm.size(p.size), size = 12)
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Dim("${files(g.others.size)} können weg · ${vm.size(g.bytes)}", size = 12)
+                Dim("in ${(listOf(g.keep) + g.others).map { it.parent.substringAfterLast('/') }.distinct().joinToString(", ")}", size = 12)
+            }
+            TextButton(onClick = { vm.trashFiles(g.others.map { it.path }, MainViewModel.SIMILAR) }, enabled = !vm.busy) { Text("Weg") }
+        }
     }
 }
 
@@ -1023,6 +1095,7 @@ private fun folderOf(e: TrashEntry): String = File(e.original).parentFile?.name 
 private fun ruleTitle(name: String): String = when (name) {
     MainViewModel.MANUAL -> "von Hand"
     MainViewModel.DUPLICATE -> "Duplikat"
+    MainViewModel.SIMILAR -> "Ähnliches Foto"
     MainViewModel.ORPHAN -> "Rest einer entfernten App"
     else -> RuleId.entries.firstOrNull { it.name == name }?.fullTitle ?: name
 }

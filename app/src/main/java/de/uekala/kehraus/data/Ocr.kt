@@ -42,7 +42,8 @@ object Ocr {
         null
     }
 
-    private fun rotationOf(file: File): Int = try {
+    /** Um wie viel Grad das Foto laut EXIF im Uhrzeigersinn zu drehen ist. */
+    internal fun rotationOf(file: File): Int = try {
         when (ExifInterface(file).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
             ExifInterface.ORIENTATION_ROTATE_90 -> 90
             ExifInterface.ORIENTATION_ROTATE_180 -> 180
