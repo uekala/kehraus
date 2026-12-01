@@ -27,13 +27,18 @@ import de.uekala.kehraus.core.Protection
 import de.uekala.kehraus.core.Report
 import de.uekala.kehraus.core.RuleConfig
 import de.uekala.kehraus.core.RuleId
+import de.uekala.kehraus.core.Similar
+import de.uekala.kehraus.core.SimilarGroup
 import de.uekala.kehraus.core.TrashEntry
 import de.uekala.kehraus.data.Apps
 import de.uekala.kehraus.data.LastRun
 import de.uekala.kehraus.data.Prefs
+import de.uekala.kehraus.data.Prints
 import de.uekala.kehraus.data.Storage
 import de.uekala.kehraus.data.StorageInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -77,6 +82,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Ergebnis der letzten Speicher-Analyse; null, solange noch keine gelaufen ist. */
     var report by mutableStateOf<Report?>(null); private set
     var duplicates by mutableStateOf<List<DupGroup>?>(null); private set
+
+    /** Gruppen ähnlicher Fotos; null, solange noch nicht gesucht wurde. Die Suche startet man eigens. */
+    var similar by mutableStateOf<List<SimilarGroup>?>(null); private set
+
+    /** Fortschrittstext, solange die Suche nach ähnlichen Fotos läuft. */
+    var similarProgress by mutableStateOf<String?>(null); private set
+    private var similarJob: Job? = null
 
     /** Ordner unter Android/media, deren App nicht mehr installiert ist. */
     var orphans by mutableStateOf<List<Orphan>>(emptyList()); private set
@@ -289,6 +301,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val r = withContext(Dispatchers.IO) {
                 runCatching { Analysis.scan(Storage.root, Storage.trash().dir) }.getOrNull()
             }
+            similarJob?.cancel()
+            similar = null
             gone = emptySet()
             report = r
             duplicates = null
@@ -309,6 +323,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             analyzing = null
         }
+    }
+
+    /**
+     * Sucht in den Fotos der letzten Analyse nach Serienbildern und fast gleichen Bildern. Beim ersten Mal
+     * wird jedes Foto einmal gelesen; das dauert und lässt sich mit [cancelSimilar] abbrechen.
+     */
+    fun findSimilar() {
+        val r = report ?: return
+        if (similarJob?.isActive == true) return
+        val guard = protection
+        // Exakte Kopien stehen schon bei den Duplikaten, Verschobenes liegt im Papierkorb.
+        val skip = duplicates.orEmpty().flatMap { it.copies }.map { it.path }.toSet() + gone
+        similarProgress = "Fotos werden gelesen …"
+        similarJob = viewModelScope.launch {
+            val self = coroutineContext[Job]
+            try {
+                similar = withContext(Dispatchers.IO) {
+                    val photos = Similar.candidates(r.files, r.root).filter { it.path !in skip }
+                    val prints = Prints.load(ctx, photos) { done, total ->
+                        similarProgress = "Fotos werden gelesen … $done von $total"
+                    }
+                    similarProgress = "Fotos werden verglichen …"
+                    Similar.find(prints, r.root, guard)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Suche nach ähnlichen Fotos fehlgeschlagen"
+            } finally {
+                // Läuft inzwischen eine neue Suche, gehört der Fortschrittstext ihr.
+                if (similarJob === self || similarJob?.isActive != true) similarProgress = null
+            }
+        }
+    }
+
+    fun cancelSimilar() {
+        similarJob?.cancel()
     }
 
     /** Verschiebt einzelne Dateien von Hand in den Papierkorb; [label] steht später als Herkunft dabei. */
@@ -423,6 +474,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         /** Herkunft im Papierkorb für Dateien, die keine Regel verschoben hat. */
         const val MANUAL = "MANUAL"
         const val DUPLICATE = "DUPLICATES"
+        const val SIMILAR = "SIMILAR"
         const val ORPHAN = "ORPHAN"
     }
 }

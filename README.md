@@ -144,6 +144,16 @@ besten Platz – Kameraordner vor Bilderordnern vor Downloads vor Messenger-Ordn
 ältere. Die Kopien wandern auf Knopfdruck in den Papierkorb. Unter *Regeln* lassen sie sich zusätzlich
 als Empfehlung einschalten.
 
+Ähnliche Fotos sucht ein eigener Knopf: Serienbilder und fast gleiche Bilder, etwa dasselbe Foto aus
+Kamera und WhatsApp. Jedes Foto bekommt einen Abdruck aus 128 Bit, der beschreibt, wo es heller und
+dunkler wird; weichen höchstens 10 Bit ab, gelten zwei Fotos als gleich, bei Fotos aus demselben Ordner
+mit höchstens zwei Minuten Abstand reichen 24. Es bleibt das Foto mit der höchsten Auflösung, bei
+gleicher Auflösung das schärfste; der Rest wandert je Gruppe auf Knopfdruck in den Papierkorb.
+Screenshots, einsortierte Belege und eintönige Bilder (Wand, Himmel, Nachtaufnahme) werden nicht
+verglichen. Beim ersten Mal wird jedes Foto einmal gelesen, das dauert bei vielen Fotos einige Minuten;
+die Abdrücke merkt sich die App. Verglichen wird das Aussehen, nicht das Motiv: Dasselbe aus einem
+anderen Winkel erkennt die Suche nicht.
+
 Ebenfalls dort: Reste entfernter Apps – Ordner unter `Android/media`, deren App nicht mehr
 installiert ist.
 
@@ -160,5 +170,4 @@ solche Schalter bei Apps, die nicht aus einem Store kommen, zunächst.
 
 ## Geplant
 
-- Ähnliche Fotos und Serienbilder, unscharfe Bilder
-- Belege und Dokumentfotos erkennen und einsortieren
+- Fotos mit gleichem Motiv aus anderem Winkel, unscharfe Bilder
