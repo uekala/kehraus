@@ -34,6 +34,9 @@ object Storage {
     /** Welche Fotos die Texterkennung schon gesehen hat und was dabei herauskam. */
     fun docCache(ctx: Context): File = File(ctx.filesDir, "texterkennung.tsv")
 
+    /** Abdrücke der Fotos für den Vergleich ähnlicher Bilder. Die Zahl steigt, wenn sich die Berechnung ändert. */
+    fun printCache(ctx: Context): File = File(ctx.filesDir, "fotoabdruecke-1.tsv")
+
     /** Pfad ohne den Gerätespeicher davor, zur Anzeige. */
     fun relative(path: String): String = path.removePrefix(root.absolutePath).trimStart('/').ifEmpty { "Gerätespeicher" }
 
