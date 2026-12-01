@@ -2,6 +2,7 @@
 
 ## Unveröffentlicht
 
+- Analyse: ähnliche Fotos – Serienbilder und fast gleiche Bilder (etwa dasselbe Foto aus Kamera und WhatsApp) erscheinen als Gruppen mit Vorschaubildern; es bleibt das Foto mit der höchsten Auflösung, bei gleicher Auflösung das schärfste
 - „Rückgängig“ in der Meldung, nachdem Regeln, Duplikate oder einzelne Dateien in den Papierkorb gewandert sind
 - Rückfrage vor „Endgültig löschen“ einer einzelnen Datei
 - Zurück-Taste führt aus jedem Reiter erst zur Übersicht; im Ordner-Browser der Analyse geht sie erst einen Ordner hoch
