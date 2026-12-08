@@ -165,7 +165,7 @@ fun App(vm: MainViewModel) {
                                 Icon(icon, contentDescription = null)
                             }
                         },
-                        label = { Text(label, maxLines = 1, fontSize = 11.sp) },
+                        label = { Text(label, maxLines = 1, fontSize = 12.sp) },
                     )
                 }
             }
@@ -661,7 +661,7 @@ private fun AnalysisScreen(vm: MainViewModel) {
                                 Text(o.pkg, color = TextMain, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Dim("${files(o.usage.files)} · ${vm.size(o.usage.bytes)}", size = 12)
                             }
-                            TextButton(onClick = { vm.trashOrphan(o) }, enabled = !vm.busy) { Text("Weg") }
+                            TextButton(onClick = { vm.trashOrphan(o) }, enabled = !vm.busy) { Text("In den Papierkorb") }
                         }
                     }
                 }
@@ -722,12 +722,12 @@ private fun FolderPanel(vm: MainViewModel, report: Report, onFile: (FileInfo) ->
             Text(
                 "‹ zurück",
                 color = Accent,
-                modifier = Modifier.fillMaxWidth().clickable { dir = dir.substringBeforeLast('/', report.root) }.padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { dir = dir.substringBeforeLast('/', report.root) }.padding(vertical = 12.dp),
             )
         }
         report.subfolders(dir).take(25).forEach { (path, use) ->
             Row(
-                Modifier.fillMaxWidth().clickable { dir = path }.padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { dir = path }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(path.substringAfterLast('/') + " ›", color = TextMain, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -742,7 +742,7 @@ private fun FolderPanel(vm: MainViewModel, report: Report, onFile: (FileInfo) ->
 @Composable
 private fun FileRow(vm: MainViewModel, f: FileInfo, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -784,7 +784,7 @@ private fun DupRow(vm: MainViewModel, g: DupGroup) {
             Dim("bleibt: ${Storage.relative(g.keep.parent)}", size = 12)
             Dim("${files(g.copies.size)} doppelt · ${vm.size(g.wasted)} · in ${g.copies.map { it.parent.substringAfterLast('/') }.distinct().joinToString(", ")}", size = 12)
         }
-        TextButton(onClick = { vm.trashFiles(g.copies.map { it.path }, MainViewModel.DUPLICATE) }, enabled = !vm.busy) { Text("Weg") }
+        TextButton(onClick = { vm.trashFiles(g.copies.map { it.path }, MainViewModel.DUPLICATE) }, enabled = !vm.busy) { Text("In den Papierkorb") }
     }
 }
 
@@ -851,7 +851,7 @@ private fun SimilarRow(vm: MainViewModel, g: SimilarGroup, onFile: (FileInfo) ->
                 Dim("${files(g.others.size)} können weg · ${vm.size(g.bytes)}", size = 12)
                 Dim("in ${(listOf(g.keep) + g.others).map { it.parent.substringAfterLast('/') }.distinct().joinToString(", ")}", size = 12)
             }
-            TextButton(onClick = { vm.trashFiles(g.others.map { it.path }, MainViewModel.SIMILAR) }, enabled = !vm.busy) { Text("Weg") }
+            TextButton(onClick = { vm.trashFiles(g.others.map { it.path }, MainViewModel.SIMILAR) }, enabled = !vm.busy) { Text("In den Papierkorb") }
         }
     }
 }
@@ -948,7 +948,7 @@ private fun AppsScreen(vm: MainViewModel) {
 private fun AppRow(vm: MainViewModel, app: AppUsage, now: Long, value: String) {
     val ctx = LocalContext.current
     Row(
-        Modifier.fillMaxWidth().clickable { Apps.openDetails(ctx, app.pkg) }.padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { Apps.openDetails(ctx, app.pkg) }.padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -1215,7 +1215,7 @@ private fun Thumb(file: File, name: String, sizeDp: Int) {
         if (b != null) {
             Image(b, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else {
-            Text(name.substringAfterLast('.', "?").take(4).uppercase(), color = TextDim, fontSize = 11.sp)
+            Text(name.substringAfterLast('.', "?").take(4).uppercase(), color = TextDim, fontSize = 12.sp)
         }
     }
 }
