@@ -1,7 +1,11 @@
 # Änderungen
 
-## Unveröffentlicht
+## 0.3.0
 
+- Helles Farbschema: Die App folgt der Systemeinstellung (hell oder dunkel).
+- Der Knopf „Weg“ heißt jetzt „In den Papierkorb“ (Duplikate, ähnliche Fotos, Reste gelöschter Apps). Rückgängig bleibt wie bisher.
+- Fehlermeldungen sagen ohne Systemtext, was schiefging und was hilft.
+- Antippbare Zeilen in Ordner-, Datei- und App-Listen sind höher und leichter zu treffen; kleine Beschriftungen sind etwas größer.
 - Analyse: ähnliche Fotos – Serienbilder und fast gleiche Bilder (etwa dasselbe Foto aus Kamera und WhatsApp) erscheinen als Gruppen mit Vorschaubildern; es bleibt das Foto mit der höchsten Auflösung, bei gleicher Auflösung das schärfste
 - Rückfrage „Alles Empfohlene verschieben?“: Der Hinweis nannte eine Frist, nach der der Papierkorb löscht. Die gibt es nicht – er löscht nur beim Leeren, wie überall sonst in der App steht
 - „Rückgängig“ in der Meldung, nachdem Regeln, Duplikate oder einzelne Dateien in den Papierkorb gewandert sind
