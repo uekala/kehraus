@@ -194,7 +194,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             busy = false
             val r = result.getOrNull()
             message = when {
-                result.isFailure -> "Fehlgeschlagen: ${result.exceptionOrNull()?.message ?: "unbekannter Fehler"}"
+                result.isFailure -> klartext(result.exceptionOrNull())
                 r == null -> "Erst den Dateizugriff erlauben"
                 r.sorted == 0 && r.emptyDirs == 0 -> "Nichts zu sortieren"
                 else -> buildString {
@@ -256,7 +256,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var added = emptyList<String>()
             val text = withContext(Dispatchers.IO) {
                 val before = if (undoable) runCatching { Storage.trash().entries().map { it.id }.toSet() }.getOrDefault(emptySet()) else emptySet()
-                val t = runCatching(block).getOrElse { "Fehlgeschlagen: ${it.message ?: "unbekannter Fehler"}" }
+                val t = runCatching(block).getOrElse { klartext(it) }
                 if (undoable) {
                     added = runCatching { Storage.trash().entries().map { it.id }.filter { it !in before } }.getOrDefault(emptyList())
                 }
@@ -287,7 +287,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val list = withContext(Dispatchers.IO) { runCatching { Apps.load(ctx) } }
             loadingApps = false
-            if (list.isSuccess) apps = list.getOrNull() else message = "Apps konnten nicht ausgelesen werden"
+            if (list.isSuccess) apps = list.getOrNull() else message = "Apps ließen sich nicht auslesen – bitte den Nutzungszugriff prüfen und neu öffnen"
         }
     }
 
@@ -310,7 +310,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { Orphans.find(r, Apps.installed(ctx)) }.getOrDefault(emptyList())
             }
             if (r == null) {
-                message = "Analyse fehlgeschlagen"
+                message = "Analyse nicht möglich – bitte den Dateizugriff prüfen und noch einmal starten"
             } else {
                 analyzing = "Duplikate werden gesucht …"
                 duplicates = withContext(Dispatchers.IO) {
@@ -350,7 +350,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                message = "Suche nach ähnlichen Fotos fehlgeschlagen"
+                message = "Suche nach ähnlichen Fotos abgebrochen – bitte noch einmal starten"
             } finally {
                 // Läuft inzwischen eine neue Suche, gehört der Fortschrittstext ihr.
                 if (similarJob === self || similarJob?.isActive != true) similarProgress = null
@@ -476,5 +476,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val DUPLICATE = "DUPLICATES"
         const val SIMILAR = "SIMILAR"
         const val ORPHAN = "ORPHAN"
+    }
+
+    /** Sagt ohne Systemtext, was schiefging und was hilft. */
+    private fun klartext(e: Throwable?): String = when (e) {
+        is SecurityException -> "Kein Zugriff – bitte den Dateizugriff erneut erlauben"
+        is java.io.IOException -> "Dateien ließen sich nicht verschieben – ist der Speicher voll?"
+        is OutOfMemoryError -> "Zu wenig Arbeitsspeicher – bitte andere Apps schließen und noch einmal versuchen"
+        else -> "Das hat nicht geklappt – bitte noch einmal versuchen"
     }
 }
