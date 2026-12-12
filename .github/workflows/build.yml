@@ -27,6 +27,8 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     env:
       # versionCode steigt mit jedem Lauf dieses Workflows (letztes Release vor dem Umbau: 59).
       VERSION_CODE: ${{ github.run_number }}
@@ -44,6 +46,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
       - name: Version prüfen
+        id: version
         run: |
           VERSION="$(sed -n 's/^appVersion=//p' gradle.properties | tr -d '\r')"
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -60,6 +63,7 @@ jobs:
           fi
           bash tools/changelog-abschnitt.sh CHANGELOG.md "$VERSION" > /dev/null
           echo "VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Tests
         run: ./gradlew --no-daemon testDebugUnitTest
@@ -119,30 +123,16 @@ jobs:
   release:
     needs: apk
     if: (startsWith(github.ref, 'refs/tags/mobile-v') || (github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main'))
-    runs-on: ubuntu-latest
+    # Gemeinsamer Workflow (Release-Schema): Entwurf → APK anhängen und prüfen → veröffentlichen.
+    # Bei „Run workflow“ entsteht der Tag beim Veröffentlichen auf genau dem gebauten Commit.
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-apk
-
-      - name: Release anlegen
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          VERSION="$(sed -n 's/^appVersion=//p' gradle.properties | tr -d '\r')"
-          TAG="mobile-v$VERSION"
-          bash tools/changelog-abschnitt.sh CHANGELOG.md "$VERSION" > notes.md
-          APK="kehraus-$VERSION.apk"
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            # Von Hand angelegtes Release: APK anhängen, Titel und Text aus dem CHANGELOG
-            gh release upload "$TAG" "$APK" --clobber
-            gh release edit "$TAG" --title "Kehraus Mobile $VERSION" --notes-file notes.md
-          else
-            # Bei „Run workflow“ entsteht der Tag hier, auf genau dem gebauten Commit
-            gh release create "$TAG" "$APK" --target "$GITHUB_SHA" \
-              --title "Kehraus Mobile $VERSION" --notes-file notes.md
-          fi
+    uses: uekala/.github/.github/workflows/apk-release.yml@main
+    with:
+      app: kehraus
+      title: Kehraus Mobile
+      tag: mobile-v${{ needs.apk.outputs.version }}
+      artifact: release-apk
+      apk: kehraus-${{ needs.apk.outputs.version }}.apk
+      target: ${{ github.sha }}
+      notes-command: bash tools/changelog-abschnitt.sh CHANGELOG.md "$VERSION"
