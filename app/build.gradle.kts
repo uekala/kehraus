@@ -5,7 +5,10 @@ plugins {
 
 android {
     namespace = "de.uekala.kehraus"
-    compileSdk = 37
+    // 37.1: Das verlangt Compose 1.13 (BOM 2026.12.00).
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "de.uekala.kehraus"
