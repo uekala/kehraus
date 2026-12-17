@@ -37,6 +37,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    androidResources {
+        // Das Bildmodell ungepackt lassen, dann lädt es schneller.
+        noCompress += "tflite"
+    }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -67,6 +71,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // Texterkennung für Belege, läuft komplett auf dem Gerät (Modell in der App enthalten).
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Gleiches Motiv: Bildmodell (MobileNet V3 small, assets/motiv) über MediaPipe, läuft auf dem Gerät.
+    implementation("com.google.mediapipe:tasks-vision:1.4.0")
 
     testImplementation("junit:junit:4.13.2")
 }

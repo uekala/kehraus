@@ -151,8 +151,22 @@ mit höchstens zwei Minuten Abstand reichen 24. Es bleibt das Foto mit der höch
 gleicher Auflösung das schärfste; der Rest wandert je Gruppe auf Knopfdruck in den Papierkorb.
 Screenshots, einsortierte Belege und eintönige Bilder (Wand, Himmel, Nachtaufnahme) werden nicht
 verglichen. Beim ersten Mal wird jedes Foto einmal gelesen, das dauert bei vielen Fotos einige Minuten;
-die Abdrücke merkt sich die App. Verglichen wird das Aussehen, nicht das Motiv: Dasselbe aus einem
-anderen Winkel erkennt die Suche nicht.
+die Abdrücke merkt sich die App. Verglichen wird dabei das Aussehen, nicht das Motiv.
+
+Im selben Lauf sucht die App nach Fotos mit gleichem Motiv: dieselbe Szene oder Sache, auch aus
+anderem Winkel oder mit anderem Ausschnitt. Dafür beschreibt ein kleines Bildmodell (MobileNet V3 small,
+gut 4 MB, über MediaPipe) jedes Foto mit 1024 Zahlen; ähneln sich zwei Beschreibungen zu mindestens
+75 % (Kosinus) und liegen die Aufnahmen höchstens 20 Minuten auseinander, landen die Fotos in einer
+Gruppe. Das Modell steckt in der App, die Erkennung läuft komplett auf dem Gerät und ohne Internet.
+Fotos, die schon bei den ähnlichen Fotos weg können, und eintönige Bilder bleiben außen vor.
+Vorgeschlagen zum Behalten ist das schärfste Foto; was weg soll, wählt man je Gruppe per Häkchen
+selbst aus, mindestens ein Foto bleibt immer. Beim ersten Mal wird dafür jedes Foto ein zweites Mal
+gelesen, das Ergebnis merkt sich die App.
+
+Das Modell stammt von Google (MediaPipe, Apache-2.0) und liegt unter
+`app/src/main/assets/motiv/mobilenet_v3_small.tflite`
+(SHA-256 `bbbb4c51a55a53905af1daec995ca1aae355046f8839bb8c9f5ce9271394bc40`, Quelle:
+`storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/latest/`).
 
 Ebenfalls dort: Reste entfernter Apps – Ordner unter `Android/media`, deren App nicht mehr
 installiert ist.
@@ -170,4 +184,4 @@ solche Schalter bei Apps, die nicht aus einem Store kommen, zunächst.
 
 ## Geplant
 
-- Fotos mit gleichem Motiv aus anderem Winkel, unscharfe Bilder
+- Unscharfe Bilder
