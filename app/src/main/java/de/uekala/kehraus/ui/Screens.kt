@@ -38,6 +38,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.NavigationBar
@@ -651,6 +652,8 @@ private fun AnalysisScreen(vm: MainViewModel) {
 
             SimilarPanel(vm) { selected = it }
 
+            MotifPanel(vm) { selected = it }
+
             val orphans = vm.orphans.filter { o -> vm.gone.none { it.startsWith(o.path + "/") } }
             if (orphans.isNotEmpty()) {
                 Panel("Reste entfernter Apps") {
@@ -814,7 +817,7 @@ private fun SimilarPanel(vm: MainViewModel, onFile: (FileInfo) -> Unit) {
             OutlinedButton(onClick = { vm.findSimilar() }, enabled = !vm.busy && vm.analyzing == null) {
                 Text(if (all == null) "Ähnliche Fotos suchen" else "Neu suchen")
             }
-            if (all == null) Dim("Beim ersten Mal wird jedes Foto einmal gelesen. Bei vielen Fotos dauert das einige Minuten, danach geht es schnell.", size = 12)
+            if (all == null) Dim("Gesucht wird auch nach Fotos mit gleichem Motiv. Beim ersten Mal wird jedes Foto zweimal gelesen – bei vielen Fotos dauert das einige Minuten, danach geht es schnell.", size = 12)
         }
         when {
             all == null -> Unit
@@ -852,6 +855,70 @@ private fun SimilarRow(vm: MainViewModel, g: SimilarGroup, onFile: (FileInfo) ->
                 Dim("in ${(listOf(g.keep) + g.others).map { it.parent.substringAfterLast('/') }.distinct().joinToString(", ")}", size = 12)
             }
             TextButton(onClick = { vm.trashFiles(g.others.map { it.path }, MainViewModel.SIMILAR) }, enabled = !vm.busy) { Text("In den Papierkorb") }
+        }
+    }
+}
+
+@Composable
+private fun MotifPanel(vm: MainViewModel, onFile: (FileInfo) -> Unit) {
+    val all = vm.motifs ?: return
+    val gone = vm.gone
+    val guard = vm.protection
+    val groups = remember(all, gone, guard) { all.mapNotNull { it.without(gone, guard) } }
+    Panel("Gleiches Motiv") {
+        Dim(
+            "Fotos derselben Szene oder Sache, auch aus anderem Winkel, kurz nacheinander aufgenommen. Erkannt von " +
+                "einem Bildmodell auf dem Gerät. Ähnlich heißt hier nicht gleich – bitte selbst auswählen, was weg kann.",
+            size = 12,
+        )
+        if (groups.isEmpty()) {
+            Dim("Keine Fotos mit gleichem Motiv gefunden.")
+        } else {
+            Text("${groups.size} Gruppen", color = Accent)
+            Dim("Vorgeschlagen zum Behalten ist das schärfste Foto. Häkchen setzen oder entfernen wählt aus, ein Tipp aufs Bild zeigt es größer.", size = 12)
+            groups.take(SIMILAR_GROUPS).forEach { g -> MotifRow(vm, g, onFile) }
+            if (groups.size > SIMILAR_GROUPS) Dim("… und ${groups.size - SIMILAR_GROUPS} weitere Gruppen", size = 12)
+        }
+    }
+}
+
+@Composable
+private fun MotifRow(vm: MainViewModel, g: SimilarGroup, onFile: (FileInfo) -> Unit) {
+    val guard = vm.protection
+    val members = listOf(g.keep) + g.others
+    // Vorschlag: alles außer dem schärfsten Foto. Neue Gruppe (etwa nach „In den Papierkorb“) – neuer Vorschlag.
+    var chosen by remember(members.map { it.path }) { mutableStateOf(g.others.map { it.path }.toSet()) }
+    val picked = members.filter { it.path in chosen }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            members.take(SIMILAR_THUMBS).forEach { p ->
+                val on = p.path in chosen
+                // Geschütztes kann bleiben, aber nie ausgewählt werden.
+                val locked = remember(p.path, guard) { guard.covers(File(p.path)) }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.clickable { onFile(FileInfo(p.path, p.size, p.modified)) }) { Thumb(File(p.path), p.name, 72) }
+                    if (locked) Dim("geschützt", size = 12) else Row(
+                        Modifier.clickable(role = Role.Checkbox) { chosen = if (on) chosen - p.path else chosen + p.path },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = on, onCheckedChange = null)
+                        if (on) Dim("weg", size = 12) else Text("bleibt", color = Accent, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Dim("${files(picked.size)} ausgewählt · ${vm.size(picked.sumOf { it.size })}", size = 12)
+                Dim("in ${members.map { it.parent.substringAfterLast('/') }.distinct().joinToString(", ")}", size = 12)
+            }
+            TextButton(
+                onClick = { vm.trashFiles(picked.map { it.path }, MainViewModel.MOTIF) },
+                enabled = !vm.busy && picked.isNotEmpty() && picked.size < members.size,
+            ) { Text("In den Papierkorb") }
         }
     }
 }
@@ -1096,6 +1163,7 @@ private fun ruleTitle(name: String): String = when (name) {
     MainViewModel.MANUAL -> "von Hand"
     MainViewModel.DUPLICATE -> "Duplikat"
     MainViewModel.SIMILAR -> "Ähnliches Foto"
+    MainViewModel.MOTIF -> "Gleiches Motiv"
     MainViewModel.ORPHAN -> "Rest einer entfernten App"
     else -> RuleId.entries.firstOrNull { it.name == name }?.fullTitle ?: name
 }

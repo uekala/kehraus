@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.4.0
+
+- Analyse: gleiches Motiv – Fotos derselben Szene oder Sache, auch aus anderem Winkel, die höchstens 20 Minuten auseinander aufgenommen sind, erscheinen als eigene Gruppen unter den ähnlichen Fotos. Erkannt werden sie von einem kleinen Bildmodell (MobileNet V3), das in der App steckt und ohne Internet läuft. Vorgeschlagen zum Behalten ist das schärfste Foto; was weg soll, wählt man je Gruppe per Häkchen selbst aus, mindestens ein Foto bleibt immer
+- „Ähnliche Fotos suchen“ sucht danach gleich mit; beim ersten Mal wird dafür jedes Foto ein zweites Mal gelesen, das Ergebnis merkt sich die App
+
 ## 0.3.0
 
 - Helles Farbschema: Die App folgt der Systemeinstellung (hell oder dunkel).
