@@ -52,7 +52,7 @@ enum Mediathek {
             let art: Art
             switch asset.mediaType {
             case .image: art = asset.mediaSubtypes.contains(.photoScreenshot) ? .screenshot : .foto
-            case .video: art = asset.mediaSubtypes.contains(.videoScreenRecording) ? .bildschirmaufnahme : .video
+            case .video: art = .video  // Bildschirmaufnahmen erkennt PhotoKit nicht verlässlich
             default: return
             }
             let id = asset.localIdentifier

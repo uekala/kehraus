@@ -95,7 +95,7 @@ Im Ordner `ios/` liegt eine eigene iOS-App (SwiftUI, ab iOS 17). iOS lässt Apps
 Fotomediathek – nicht an WhatsApp-Ordner, Downloads oder andere Apps. Die iOS-Version räumt deshalb
 nur Fotos und Videos auf:
 
-- **Regeln** (nach der Installation aus): Screenshots und Bildschirmaufnahmen (älter als 30 Tage),
+- **Regeln** (nach der Installation aus): Screenshots (älter als 30 Tage),
   große Videos (ab 200 MB, älter als 180 Tage), Album „WhatsApp“ (älter als 60 Tage, außer
   „WhatsApp behalten“), nicht ausgewählte Serienbilder, fast gleiche Fotos (derselbe Abdruck wie
   unter Android) und gleiches Motiv (Bildmodell des iPhones, Vision, höchstens 20 Minuten

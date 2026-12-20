@@ -19,7 +19,7 @@ public enum Regel: String, Codable, Sendable, CaseIterable, Identifiable {
 
     public var beschreibung: String {
         switch self {
-        case .screenshots: return "Bildschirmfotos und Bildschirmaufnahmen"
+        case .screenshots: return "Bildschirmfotos"
         case .grosseVideos: return "Videos ab einer Größe"
         case .whatsapp: return "Album „WhatsApp“, außer „WhatsApp behalten“"
         case .serien: return "Bilder einer Serie, die nicht ausgewählt sind"
