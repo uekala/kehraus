@@ -1,0 +1,74 @@
+name: iOS bauen
+
+# Kern-Tests unter Linux (günstig), dann auf macOS: Prüfung „kein Internet“, Xcode-Projekt aus project.yml
+# und eine unsignierte IPA als Artefakt (zum Signieren mit SideStore, Sideloadly oder Xcode).
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kern:
+    runs-on: ubuntu-latest
+    container: swift:6.1-noble
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Kern-Tests
+        working-directory: ios/Kern
+        run: swift test
+
+  app:
+    needs: kern
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Kein Internet
+        run: |
+          # Kehraus hat keinen Netzwerkcode und lädt nichts aus iCloud nach.
+          if grep -rnE 'URLSession|NWConnection|import Network|isNetworkAccessAllowed *= *true|WKWebView' ios/App ios/Kern/Sources; then
+            echo "::error::Netzwerkzugriff in der iOS-App gefunden"
+            exit 1
+          fi
+
+      - name: Xcode-Projekt erzeugen
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Bauen (unsigniert)
+        working-directory: ios
+        run: |
+          xcodebuild -version
+          xcodebuild archive \
+            -project Kehraus.xcodeproj -scheme Kehraus -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Kehraus.xcarchive" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > "$RUNNER_TEMP/build.log" 2>&1 || {
+              grep -E 'error:' "$RUNNER_TEMP/build.log" | sort -u | head -60
+              tail -n 40 "$RUNNER_TEMP/build.log"
+              exit 1
+            }
+          grep -E 'warning:.*/ios/(App|Kern)/' "$RUNNER_TEMP/build.log" | sort -u | head -40 || true
+          VERSION="$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)"/\1/p' project.yml)"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/Kehraus.xcarchive/Products/Applications/Kehraus.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "kehraus-ios-$VERSION-unsigniert.ipa" Payload)
+          ls -la "$RUNNER_TEMP/ipa"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kehraus-ios-unsigniert
+          path: ${{ runner.temp }}/ipa/*.ipa
+          if-no-files-found: error
