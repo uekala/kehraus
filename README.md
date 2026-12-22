@@ -113,9 +113,32 @@ nur Fotos und Videos auf:
 
 Die Logik ohne Fotos-Framework liegt in `ios/Kern` und lässt sich auch unter Linux testen
 (`cd ios/Kern && swift test`). Die CI (*iOS bauen*) testet sie, erzeugt das Xcode-Projekt aus
-`ios/project.yml` mit XcodeGen und baut eine unsignierte IPA als Artefakt. Aufs iPhone kommt sie
-nur signiert – mit eigener Apple-ID über SideStore, Sideloadly oder Xcode, oder per TestFlight mit
-einem Apple-Entwicklerkonto.
+`ios/project.yml` mit XcodeGen und baut eine unsignierte IPA als Artefakt.
+
+### TestFlight
+
+Aufs iPhone kommt Kehraus über TestFlight. Einmalig einrichten:
+
+1. Im [Apple Developer Program](https://developer.apple.com/programs/enroll/) anmelden (99 € im Jahr).
+   Die **Team ID** steht danach unter *Membership details*.
+2. In [App Store Connect](https://appstoreconnect.apple.com) unter *Apps → + → Neue App* anlegen:
+   Plattform iOS, Name z. B. „Kehraus“, Sprache Deutsch, Bundle-ID `de.uekala.kehraus`. Steht die
+   Bundle-ID nicht zur Auswahl, sie vorher unter *Certificates, Identifiers & Profiles → Identifiers*
+   registrieren. SKU beliebig, etwa `kehraus`.
+3. In App Store Connect unter *Benutzer und Zugriff → Integrationen → App Store Connect API* einen
+   Teamschlüssel mit der Rolle **Admin** erzeugen (Admin braucht es, damit die CI Zertifikat und
+   Profil selbst anlegen darf). Die `.p8`-Datei lässt sich nur einmal laden. **Key ID** und
+   **Issuer ID** stehen auf derselben Seite.
+4. Im Repo unter *Settings → Secrets and variables → Actions* vier Secrets anlegen:
+   `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` und `ASC_KEY_P8` (der ganze Inhalt der `.p8`-Datei).
+   Oder am eigenen Rechner: `gh secret set ASC_KEY_P8 < AuthKey_XXXX.p8` und so weiter.
+5. TestFlight-App auf dem iPhone installieren. In App Store Connect unter *TestFlight → Interne Tests*
+   eine Gruppe anlegen und sich selbst hinzufügen.
+
+Danach: *Actions → iOS bauen → Run workflow* (Branch `main`), Haken „Signieren und zu TestFlight
+hochladen“. Nach 10 bis 30 Minuten erscheint der Build in TestFlight. Die Build-Nummer ist die
+Laufnummer des Workflows; für eine neue Version `MARKETING_VERSION` in `ios/project.yml` erhöhen.
+TestFlight-Builds laufen nach 90 Tagen ab.
 
 ## Bauen und Releases
 
