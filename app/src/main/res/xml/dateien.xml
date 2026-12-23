@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Zum Öffnen einzelner Dateien in anderen Apps; ohne ausdrückliche Freigabe je Datei kommt niemand heran. -->
+<paths>
+    <external-path name="speicher" path="." />
+</paths>

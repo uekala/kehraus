@@ -1,5 +1,22 @@
 # Änderungen
 
+## 0.6.0
+
+- Fotos durchsehen: Kamerafotos Monat für Monat wischen – links weg, rechts behalten. Verschoben wird erst nach der Zusammenfassung am Ende; Behaltenes kommt nicht noch einmal
+- Neu dazugekommen: Die Übersicht zeigt, welche Ordner und Apps in der letzten Woche gewachsen sind
+- Belege durchsuchen: nach Laden, Betrag oder Stichwort im erkannten Text. „Kein Beleg“ legt ein falsch erkanntes Foto einzeln zurück
+- Analyse: unscharfe Kamerafotos finden, Empfindlichkeit in drei Stufen
+- Analyse: große Videos auf dem Handy in Full HD und H.265 umrechnen; das Original kommt in den Papierkorb, Aufnahmedatum bleibt
+
+## 0.5.0
+
+- Regeln: Treffer einzeln auswählen – „Auswählen“ zeigt jetzt alle Dateien einer Regel, nicht nur die 200 größten; angehakte wandern in den Papierkorb oder werden geschützt bzw. behalten
+- Dateien öffnen: Videos, PDFs und andere Dateien lassen sich aus der Trefferliste, der Analyse und dem Papierkorb heraus in der passenden App ansehen
+- „Zurücknehmen“ hält: Zurückgelegte Dateien räumt der nächste tägliche Lauf nicht wieder weg. Erst wer die Sortierung aus- und wieder einschaltet, lässt sie neu einsortieren
+- Übersicht: „Sortieren ist aus“ erscheint nur noch, wenn wirklich jede Sortierung aus ist
+- Übersicht und Erinnerung: Dateien, die mehrere Regeln finden, zählen in der Summe nur einmal
+- Verlauf: Screenshots und Belege stehen unter eigenem Namen statt unter „Downloads sortiert“
+
 ## 0.3.0
 
 - Helles Farbschema: Die App folgt der Systemeinstellung (hell oder dunkel).

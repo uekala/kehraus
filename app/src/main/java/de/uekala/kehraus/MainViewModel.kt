@@ -22,7 +22,21 @@ import de.uekala.kehraus.core.Duplicates
 import de.uekala.kehraus.core.HistoryEntry
 import de.uekala.kehraus.core.Orphan
 import de.uekala.kehraus.core.Orphans
+import de.uekala.kehraus.core.Blur
+import de.uekala.kehraus.core.Doc
+import de.uekala.kehraus.core.DocSearch
+import de.uekala.kehraus.core.DocTexts
+import de.uekala.kehraus.core.FileInfo
+import de.uekala.kehraus.core.Growth
+import de.uekala.kehraus.core.GrowthReport
 import de.uekala.kehraus.core.Hit
+import de.uekala.kehraus.core.Review
+import de.uekala.kehraus.core.ReviewMonth
+import de.uekala.kehraus.core.ReviewedStore
+import de.uekala.kehraus.core.SharpScore
+import de.uekala.kehraus.core.Shrink
+import de.uekala.kehraus.core.ShrinkPlan
+import de.uekala.kehraus.core.SnapshotStore
 import de.uekala.kehraus.core.Protection
 import de.uekala.kehraus.core.Report
 import de.uekala.kehraus.core.RuleConfig
@@ -32,8 +46,11 @@ import de.uekala.kehraus.core.SimilarGroup
 import de.uekala.kehraus.core.TrashEntry
 import de.uekala.kehraus.data.Apps
 import de.uekala.kehraus.data.LastRun
+import de.uekala.kehraus.data.Opener
 import de.uekala.kehraus.data.Prefs
 import de.uekala.kehraus.data.Prints
+import de.uekala.kehraus.data.Sharpness
+import de.uekala.kehraus.data.Shrinker
 import de.uekala.kehraus.data.Storage
 import de.uekala.kehraus.data.StorageInfo
 import kotlinx.coroutines.CancellationException
@@ -43,7 +60,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Was eine Regel im Moment treffen würde. [hits] enthält höchstens die 200 größten Dateien. */
+/** Was eine Regel im Moment treffen würde, größte Dateien zuerst. */
 data class Preview(val count: Int, val bytes: Long, val hits: List<Hit>)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -99,6 +116,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Pfade, die seit der Analyse in den Papierkorb gewandert sind – die Listen blenden sie aus. */
     var gone by mutableStateOf<Set<String>>(emptySet()); private set
 
+    /** Was seit etwa einer Woche gewachsen ist; null, solange es keine zwei Stände gibt. */
+    var growth by mutableStateOf<GrowthReport?>(null); private set
+
+    /** Einsortierte Belege mit Text und die Pfade, die sich zurücklegen lassen. */
+    var docs by mutableStateOf<List<Doc>>(emptyList()); private set
+    var docsUndoable by mutableStateOf<Set<String>>(emptySet()); private set
+
+    /** Kamerafotos je Monat zum Durchsehen. */
+    var months by mutableStateOf<List<ReviewMonth>>(emptyList()); private set
+
+    /** Schärfe der Kamerafotos; null, solange noch nicht gemessen wurde. */
+    var sharpness by mutableStateOf<List<SharpScore>?>(null); private set
+    var sharpProgress by mutableStateOf<String?>(null); private set
+    private var sharpJob: Job? = null
+
+    /** Videos, bei denen sich Verkleinern lohnt; null, solange noch nicht geprüft wurde. */
+    var shrinkPlans by mutableStateOf<List<ShrinkPlan>?>(null); private set
+    var checkingVideos by mutableStateOf(false); private set
+
+    /** Pfad des Videos, das gerade verkleinert wird, und der Fortschritt in Prozent. */
+    var shrinking by mutableStateOf<String?>(null); private set
+    var shrinkPercent by mutableStateOf(0); private set
+    private var shrinkJob: Job? = null
+
     var usageAccess by mutableStateOf(Apps.hasUsageAccess(app)); private set
 
     /** Installierte Apps mit Größe und letzter Nutzung; null, solange noch nicht ausgelesen. */
@@ -128,20 +169,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val guard = protection
             val (plan, pending) = withContext(Dispatchers.IO) {
                 runCatching {
-                    DownloadSorter.plan(Storage.root, now, protection = guard).size to DownloadSorter.pending(Storage.sortJournal(ctx))
+                    Journal.open(DownloadSorter.plan(Storage.root, now, protection = guard), Storage.sortJournal(ctx)).size to DownloadSorter.pending(Storage.sortJournal(ctx))
                 }.getOrDefault(0 to 0)
             }
             sortPreview = plan
             sortPending = pending
             withContext(Dispatchers.IO) {
                 runCatching {
-                    val shots = ScreenshotSorter.plan(Storage.root, now, guard).size
+                    val shots = Journal.open(ScreenshotSorter.plan(Storage.root, now, guard), Storage.screenshotJournal(ctx)).size
                     val shotsPending = Journal.pending(Storage.screenshotJournal(ctx))
                     val cache = DocCache(Storage.docCache(ctx)).load()
                     listOf(
                         shots, shotsPending, cache.size,
                         Documents.candidates(Storage.root, now, cache, guard).size,
-                        Documents.plan(Storage.root, now, cache, guard).size,
+                        Journal.open(Documents.plan(Storage.root, now, cache, guard), Storage.docJournal(ctx)).size,
                         Journal.pending(Storage.docJournal(ctx)),
                     )
                 }.getOrNull()
@@ -163,6 +204,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             trash = t
             storage = s
             previews = p
+            withContext(Dispatchers.IO) {
+                growth = runCatching { Growth.compare(SnapshotStore(Storage.snapshots(ctx)).load()) }.getOrNull()
+                docs = runCatching { DocSearch.docs(Storage.root, DocTexts(Storage.docTexts(ctx)).load()) }.getOrDefault(emptyList())
+                docsUndoable = runCatching { Journal.targets(Storage.docJournal(ctx)) }.getOrDefault(emptySet())
+                months = runCatching { Review.months(Storage.root, ReviewedStore(Storage.reviewed(ctx)).load(), guard) }.getOrDefault(emptyList())
+            }
         }
     }
 
@@ -170,7 +217,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Der Inhaltsvergleich liest viele Dateien ganz. Solange die Regel aus ist, läuft er nur im Reiter Analyse.
         if (rule.id == RuleId.DUPLICATES && !rule.enabled) return Preview(-1, 0, emptyList())
         val hits = runCatching { Storage.engine().preview(rule, now, guard) }.getOrDefault(emptyList())
-        return Preview(hits.size, hits.sumOf { it.size }, hits.sortedByDescending { it.size }.take(200))
+        return Preview(hits.size, hits.sumOf { it.size }, hits.sortedByDescending { it.size })
     }
 
     fun setRule(c: RuleConfig) {
@@ -210,8 +257,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Verschiebt, was eine Regel gerade findet, in den Papierkorb. Nur nach Bestätigung in der Oberfläche aufrufen. */
-    fun trashRule(id: RuleId) = trashAction(undoable = true) {
-        val r = Runner.trash(ctx, setOf(id)) ?: return@trashAction "Erst den Dateizugriff erlauben"
+    fun trashRule(id: RuleId) = trashHits(id, null)
+
+    /** Wie [trashRule], aber nur die ausgewählten Dateien (volle Pfade); null = alle Treffer. */
+    fun trashHits(id: RuleId, paths: Set<String>?) = trashAction(undoable = true) {
+        val r = Runner.trash(ctx, setOf(id), paths) ?: return@trashAction "Erst den Dateizugriff erlauben"
         buildString {
             append("${files(r.moved)} (${size(r.movedBytes)}) in den Papierkorb verschoben")
             if (r.failed > 0) append(" · ${files(r.failed)} ließen sich nicht verschieben")
@@ -303,6 +353,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             similarJob?.cancel()
             similar = null
+            sharpJob?.cancel()
+            sharpness = null
+            shrinkPlans = null
             gone = emptySet()
             report = r
             duplicates = null
@@ -362,6 +415,120 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         similarJob?.cancel()
     }
 
+    /** Misst, wie scharf die Kamerafotos der letzten Analyse sind. Die Schwelle wählt die Oberfläche. */
+    fun findBlurry() {
+        val r = report ?: return
+        if (sharpJob?.isActive == true) return
+        sharpProgress = "Fotos werden gelesen …"
+        sharpJob = viewModelScope.launch {
+            try {
+                sharpness = withContext(Dispatchers.IO) {
+                    Sharpness.load(ctx, Blur.candidates(r.files, r.root).filter { it.path !in gone }) { done, total ->
+                        sharpProgress = "Fotos werden gelesen … $done von $total"
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Suche nach unscharfen Fotos abgebrochen – bitte noch einmal starten"
+            } finally {
+                sharpProgress = null
+            }
+        }
+    }
+
+    fun cancelBlurry() {
+        sharpJob?.cancel()
+    }
+
+    // ---------- Videos verkleinern ----------
+
+    fun checkVideos() {
+        val r = report ?: return
+        if (checkingVideos) return
+        checkingVideos = true
+        val guard = protection
+        viewModelScope.launch {
+            shrinkPlans = withContext(Dispatchers.IO) {
+                Shrink.candidates(r.files, r.root, guard).filter { it.path !in gone }
+                    .mapNotNull { f -> Shrinker.info(f)?.let(Shrink::plan) }
+                    .sortedByDescending { it.saves }
+            }
+            checkingVideos = false
+        }
+    }
+
+    /**
+     * Rechnet ein Video kleiner. Erst wenn die neue Fassung vollständig ist, wandert das Original in den
+     * Papierkorb; bei Fehlern und beim Abbrechen bleibt es unberührt.
+     */
+    fun shrink(plan: ShrinkPlan) {
+        if (shrinking != null) return
+        shrinking = plan.video.path
+        shrinkPercent = 0
+        shrinkJob = viewModelScope.launch {
+            val dir = Storage.workDir
+            val out = File(dir, "video.mp4")
+            try {
+                val free = withContext(Dispatchers.IO) {
+                    dir.mkdirs()
+                    out.delete()
+                    Storage.info()?.free ?: 0
+                }
+                if (free < plan.estimate * 3 / 2) {
+                    message = "Zu wenig freier Speicher – bitte zuerst den Papierkorb leeren"
+                    return@launch
+                }
+                Shrinker.export(ctx, plan, out) { shrinkPercent = it }
+                message = withContext(Dispatchers.IO) { finishShrink(plan, out) }
+                shrinkPlans = shrinkPlans?.filter { it.video.path != plan.video.path }
+                refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = "Dieses Video ließ sich nicht verkleinern. Das Original ist unverändert."
+            } finally {
+                out.delete()
+                shrinking = null
+            }
+        }
+    }
+
+    private fun finishShrink(plan: ShrinkPlan, out: File): String {
+        val original = File(plan.video.path)
+        val made = Shrinker.info(FileInfo(out.path, out.length(), out.lastModified()))
+        val changed = original.length() != plan.video.size || original.lastModified() != plan.video.modified
+        if (made == null || changed || !Shrink.good(plan.video, made.durationMs, out.length()) || Shrinker.hasAudio(original) != Shrinker.hasAudio(out)) {
+            return "Das Ergebnis war unvollständig oder kaum kleiner. Das Original ist unverändert."
+        }
+        val small = out.length()
+        val target = Shrink.swap(Storage.trash(), original, out, SHRUNK, System.currentTimeMillis())
+            ?: return "Das Video ließ sich nicht ersetzen. Das Original ist unverändert."
+        Storage.rescan(ctx, listOf(original.absolutePath, target.absolutePath))
+        return "Von ${size(plan.video.size)} auf ${size(small)} verkleinert. Das Original liegt im Papierkorb."
+    }
+
+    fun cancelShrink() {
+        shrinkJob?.cancel()
+    }
+
+    // ---------- Durchsehen und Belege ----------
+
+    /** Schließt eine Durchsicht ab: [keep] kommt nicht wieder, [away] wandert in den Papierkorb. */
+    fun finishReview(keep: List<Hit>, away: List<Hit>) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching { ReviewedStore(Storage.reviewed(ctx)).add(keep) } }
+            if (away.isEmpty()) refresh() else trashFiles(away.map { it.file.absolutePath }, REVIEW)
+        }
+    }
+
+    /** Legt einen falsch erkannten Beleg zurück; die Sortierung lässt ihn danach liegen. */
+    fun notADoc(path: String) = trashAction {
+        val undone = Journal.undo(Storage.docJournal(ctx), setOf(path))
+        Storage.rescan(ctx, undone.flatMap { listOf(it.from, it.to) })
+        if (undone.isEmpty()) "Ließ sich nicht zurücklegen – am alten Platz liegt schon etwas" else "An den alten Platz zurückgelegt"
+    }
+
     /** Verschiebt einzelne Dateien von Hand in den Papierkorb; [label] steht später als Herkunft dabei. */
     fun trashFiles(paths: List<String>, label: String) = trashAction(undoable = true) {
         val store = Storage.trash()
@@ -396,8 +563,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    fun protectFile(path: String) {
-        saveProtection(protection.copy(files = protection.files + path))
+    fun protectFile(path: String) = protectFiles(setOf(path))
+
+    fun protectFiles(paths: Set<String>) {
+        saveProtection(protection.copy(files = protection.files + paths))
         refresh()
     }
 
@@ -422,6 +591,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSortDownloads(v: Boolean) {
         sortDownloads = v
         Prefs.setSortDownloads(ctx, v)
+        if (v) sortAgain(Storage.sortJournal(ctx))
+    }
+
+    /** Wer eine Sortierung neu einschaltet, will auch einsortieren, was er früher zurückgelegt hat. */
+    private fun sortAgain(journal: File) {
+        Journal.forgetKept(journal)
+        refresh()
     }
 
     /** Legt alle einsortierten Downloads zurück an ihren alten Platz. */
@@ -434,6 +610,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSortScreenshots(v: Boolean) {
         sortScreenshots = v
         Prefs.setSortScreenshots(ctx, v)
+        if (v) sortAgain(Storage.screenshotJournal(ctx))
     }
 
     fun undoScreenshots() = trashAction {
@@ -445,6 +622,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSortDocs(v: Boolean) {
         sortDocs = v
         Prefs.setSortDocs(ctx, v)
+        if (v) sortAgain(Storage.docJournal(ctx))
     }
 
     fun undoDocs() = trashAction {
@@ -453,12 +631,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         "${files(undone.size)} an ihren alten Platz zurückgelegt"
     }
 
-    /** Legt ein WhatsApp-Bild ins Album „WhatsApp behalten“, damit keine Regel es mehr empfiehlt. */
-    fun keepFile(path: String) = trashAction {
-        val kept = Keeper.keep(Storage.root, File(path)) ?: return@trashAction "Ließ sich nicht verschieben"
-        Storage.rescan(ctx, listOf(path, kept.absolutePath))
-        gone = gone + path
-        "Nach „WhatsApp behalten“ gelegt"
+    /** Legt WhatsApp-Bilder ins Album „WhatsApp behalten“, damit keine Regel sie mehr empfiehlt. */
+    fun keepFiles(paths: Set<String>) = trashAction {
+        val kept = paths.mapNotNull { path -> Keeper.keep(Storage.root, File(path))?.let { path to it.absolutePath } }
+        Storage.rescan(ctx, kept.flatMap { listOf(it.first, it.second) })
+        gone = gone + kept.map { it.first }
+        if (kept.size == paths.size) "${files(kept.size)} nach „WhatsApp behalten“ gelegt"
+        else "${kept.size} von ${paths.size} nach „WhatsApp behalten“ gelegt"
+    }
+
+    /** Öffnet eine Datei in der passenden App. [name] ist der ursprüngliche Name, falls sie im Papierkorb liegt. */
+    fun open(file: File, name: String = file.name) {
+        if (!Opener.open(ctx, file, name)) message = "Keine App gefunden, die diese Datei öffnen kann"
     }
 
     fun updateEmptyDirs(v: Boolean) {
@@ -476,6 +660,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val DUPLICATE = "DUPLICATES"
         const val SIMILAR = "SIMILAR"
         const val ORPHAN = "ORPHAN"
+        const val REVIEW = "REVIEW"
+        const val BLURRY = "BLURRY"
+        const val SHRUNK = "SHRUNK"
     }
 
     /** Sagt ohne Systemtext, was schiefging und was hilft. */
