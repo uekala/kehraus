@@ -30,7 +30,7 @@ class CleanWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         if (result != null && Prefs.notify(ctx)) {
             Notifier.report(ctx, result)
             val now = System.currentTimeMillis()
-            if (result.recommendedBytes >= RECOMMEND_HINT_BYTES && now - Prefs.recommendHintAt(ctx) >= WEEK) {
+            if (result.recommended.bytes >= RECOMMEND_HINT_BYTES && now - Prefs.recommendHintAt(ctx) >= WEEK) {
                 Notifier.recommend(ctx, result)
                 Prefs.setRecommendHintAt(ctx, now)
             }
