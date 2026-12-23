@@ -20,14 +20,20 @@ data class RunResult(
     val purged: Freed,
     /** Entfernte leere Ordner. */
     val emptyDirs: Int,
-    /** Im Download-Ordner einsortierte Dateien. */
+    /** Alle einsortierten Dateien: Downloads, Screenshots und Belege zusammen. */
     val sorted: Int = 0,
     /** Pfade, an denen jetzt keine Datei mehr liegt (für die Mediathek des Geräts). */
     val changedPaths: List<String>,
     /** Was die eingeschalteten Regeln im Moment finden – nur gezählt, nichts verschoben. */
     val recommendations: List<Recommendation> = emptyList(),
+    /** Alle Empfehlungen zusammen. Eine Datei, die mehrere Regeln finden, zählt nur einmal. */
+    val recommended: Usage = Usage(0, 0),
+    /** Davon ([sorted]) Screenshots. */
+    val sortedScreenshots: Int = 0,
+    /** Davon ([sorted]) Belege und Dokumente. */
+    val sortedDocuments: Int = 0,
 ) {
-    val recommendedBytes: Long get() = recommendations.sumOf { it.bytes }
+    val sortedDownloads: Int get() = sorted - sortedScreenshots - sortedDocuments
     val moved: Int get() = rules.sumOf { it.moved }
     val movedBytes: Long get() = rules.sumOf { it.bytes }
     val failed: Int get() = rules.sumOf { it.failed }
@@ -81,6 +87,7 @@ class Engine(private val root: File, val trash: Trash) {
         val purged = purge(options, now)
         val changed = ArrayList<String>()
         var sorted = 0
+        var shots = 0
         if (options.sortJournal != null) {
             val moves = DownloadSorter.plan(root, now, options.sortAgeDays, options.protection)
             val done = DownloadSorter.apply(moves, options.sortJournal)
@@ -89,26 +96,30 @@ class Engine(private val root: File, val trash: Trash) {
         }
         if (options.screenshotJournal != null) {
             val done = Journal.apply(ScreenshotSorter.plan(root, now, options.protection), options.screenshotJournal)
-            sorted += done.size
+            shots = done.size
+            sorted += shots
             done.forEach { changed.add(it.from); changed.add(it.to) }
         }
         val emptied = if (options.removeEmptyDirs) EmptyDirs.remove(root, trash.dir, options.protection) else 0
-        val recommendations = rules.filter { it.enabled }.mapNotNull { rule ->
-            val hits = preview(rule, now, options.protection)
-            if (hits.isEmpty()) null else Recommendation(rule.id, hits.size, hits.sumOf { it.size })
-        }
-        return RunResult(now, emptyList(), purged, emptied, sorted, changed, recommendations)
+        val found = rules.filter { it.enabled }.map { it.id to preview(it, now, options.protection) }.filter { it.second.isNotEmpty() }
+        val recommendations = found.map { (id, hits) -> Recommendation(id, hits.size, hits.sumOf { it.size }) }
+        return RunResult(
+            now, emptyList(), purged, emptied, sorted, changed, recommendations,
+            recommended = Rules.together(found.map { it.second }),
+            sortedScreenshots = shots,
+        )
     }
 
     /**
      * Verschiebt die Treffer der übergebenen Regeln in den Papierkorb – nur auf ausdrücklichen Wunsch des
      * Nutzers. Ob eine Regel eingeschaltet ist, spielt keine Rolle: Wer auf den Knopf tippt, meint diese Regel.
+     * Mit [only] (volle Pfade) wandern von den Treffern nur die ausgewählten in den Papierkorb.
      */
-    fun trash(rules: List<RuleConfig>, options: RunOptions, now: Long): RunResult {
+    fun trash(rules: List<RuleConfig>, options: RunOptions, now: Long, only: Set<String>? = null): RunResult {
         val purged = purge(options, now)
         val changed = ArrayList<String>()
         val results = rules.map { rule ->
-            val hits = preview(rule, now, options.protection)
+            val hits = preview(rule, now, options.protection).filter { only == null || it.file.absolutePath in only }
             if (rule.id !in options.confirmed && options.brake.trips(hits)) {
                 return@map RuleResult(rule.id, 0, 0, 0, held = true, heldCount = hits.size, heldBytes = hits.sumOf { it.size })
             }

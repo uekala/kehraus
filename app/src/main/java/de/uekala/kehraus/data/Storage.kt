@@ -40,6 +40,21 @@ object Storage {
     /** Motiv-Reihen des Bildmodells; neue Datei, wenn sich das Modell ändert. */
     fun motifCache(ctx: Context): File = File(ctx.filesDir, "motive-mobilenet-v3-small-1.tsv")
 
+    /** Erkannter Text der einsortierten Belege, für die Suche. */
+    fun docTexts(ctx: Context): File = File(ctx.filesDir, "belegtexte.tsv")
+
+    /** Wie voll Ordner und Apps an den letzten Tagen waren. */
+    fun snapshots(ctx: Context): File = File(ctx.filesDir, "staende.tsv")
+
+    /** Beim Durchsehen behaltene Fotos. */
+    fun reviewed(ctx: Context): File = File(ctx.filesDir, "durchgesehen.tsv")
+
+    /** Schärfe-Messwerte der Kamerafotos. Die Zahl steigt, wenn sich die Messung ändert. */
+    fun sharpCache(ctx: Context): File = File(ctx.filesDir, "schaerfe-1.tsv")
+
+    /** Halbfertige Videos; im Papierkorb-Ordner, weil den keine Regel und keine Analyse betritt. */
+    val workDir: File get() = File(root, "Kehraus/Papierkorb/arbeit")
+
     /** Pfad ohne den Gerätespeicher davor, zur Anzeige. */
     fun relative(path: String): String = path.removePrefix(root.absolutePath).trimStart('/').ifEmpty { "Gerätespeicher" }
 

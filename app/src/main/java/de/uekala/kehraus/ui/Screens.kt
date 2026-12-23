@@ -97,6 +97,7 @@ import de.uekala.kehraus.core.Rules
 import de.uekala.kehraus.core.SimilarGroup
 import de.uekala.kehraus.core.TrashEntry
 import de.uekala.kehraus.data.Apps
+import de.uekala.kehraus.data.Opener
 import de.uekala.kehraus.data.Storage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -108,7 +109,7 @@ import java.util.Locale
 private val AGE_OPTIONS = listOf(7, 14, 30, 60, 90, 180, 365)
 private val SIZE_OPTIONS = listOf(50, 100, 200, 500, 1000)
 
-private fun days(n: Int): String = when (n) {
+internal fun days(n: Int): String = when (n) {
     1 -> "1 Tag"
     365 -> "1 Jahr"
     else -> "$n Tage"
@@ -117,9 +118,9 @@ private fun days(n: Int): String = when (n) {
 private fun megabytes(n: Int): String = if (n >= 1000) "${n / 1000} GB" else "$n MB"
 
 /** Titel einer Regel mit ihrer Gruppe davor, wo der Titel allein nicht eindeutig wäre. */
-private val RuleId.fullTitle: String get() = if (group == Group.WHATSAPP) "WhatsApp · $title" else title
+internal val RuleId.fullTitle: String get() = if (group == Group.WHATSAPP) "WhatsApp · $title" else title
 
-private fun dateTime(ms: Long): String = SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.GERMANY).format(Date(ms))
+internal fun dateTime(ms: Long): String = SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.GERMANY).format(Date(ms))
 
 @Composable
 fun App(vm: MainViewModel) {
@@ -250,6 +251,8 @@ private fun Overview(vm: MainViewModel, onOpenRules: () -> Unit, onOpenAnalysis:
 
         val active = vm.rules.filter { it.enabled }
         val recs = active.mapNotNull { r -> vm.previews[r.id]?.takeIf { it.count > 0 }?.let { r.id to it } }
+        // Was mehrere Regeln finden, zählt zusammen nur einmal.
+        val recTotal = remember(vm.previews, vm.rules) { Rules.together(recs.map { it.second.hits }) }
         // Duplikate aus der Analyse, solange die Duplikat-Regel aus ist – sonst stehen sie schon in den Empfehlungen.
         val dupRuleOn = active.any { it.id == RuleId.DUPLICATES }
         val analysisDups = if (dupRuleOn) emptyList() else vm.duplicates.orEmpty()
@@ -262,15 +265,18 @@ private fun Overview(vm: MainViewModel, onOpenRules: () -> Unit, onOpenAnalysis:
                 recs.isEmpty() && analysisDups.isEmpty() -> Dim("Im Moment gibt es nichts zu empfehlen.")
                 else -> {
                     if (recs.isNotEmpty()) {
-                        Text("${files(recs.sumOf { it.second.count })} · ${vm.size(recs.sumOf { it.second.bytes })} könnten weg", color = Accent)
+                        Text("${files(recTotal.files)} · ${vm.size(recTotal.bytes)} könnten weg", color = Accent)
                         recs.forEach { (id, p) -> KeyValue(id.fullTitle, "${files(p.count)} · ${vm.size(p.bytes)}") }
+                        if (recs.sumOf { it.second.count } > recTotal.files) {
+                            Dim("Manche Dateien finden mehrere Regeln. In der Summe zählen sie nur einmal.", size = 12)
+                        }
                         Button(
                             onClick = { confirmAll = true },
                             enabled = vm.hasAccess && !vm.busy,
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Alles Empfohlene in den Papierkorb") }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Dim("Einzeln ansehen und auswählen geht unter „Regeln“.", Modifier.weight(1f), size = 12)
+                            Dim("Einzelne Dateien auswählen geht unter „Regeln“.", Modifier.weight(1f), size = 12)
                             TextButton(onClick = onOpenRules) { Text("Regeln") }
                         }
                     }
@@ -303,6 +309,11 @@ private fun Overview(vm: MainViewModel, onOpenRules: () -> Unit, onOpenAnalysis:
             )
         }
 
+        if (vm.hasAccess) {
+            GrowthPanel(vm)
+            PhotosPanel(vm)
+        }
+
         Panel("Sortieren") {
             val last = vm.lastRun
             if (last == null) {
@@ -317,7 +328,7 @@ private fun Overview(vm: MainViewModel, onOpenRules: () -> Unit, onOpenAnalysis:
                 enabled = vm.hasAccess && !vm.busy,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(if (vm.busy) "Läuft …" else "Jetzt sortieren und prüfen") }
-            if (!vm.sortDownloads && !vm.emptyDirs) {
+            if (!vm.sortDownloads && !vm.sortScreenshots && !vm.sortDocs && !vm.emptyDirs) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Dim("Sortieren ist aus. Einschalten unter „Regeln“ bei „Weitere Aufgaben“.", Modifier.weight(1f), size = 12)
                     TextButton(onClick = onOpenRules) { Text("Regeln") }
@@ -337,6 +348,8 @@ private fun historyTitle(e: HistoryEntry): String = when (e.what) {
     HistoryEntry.PURGED -> "Papierkorb: Frist abgelaufen"
     HistoryEntry.EMPTY_DIRS -> "Leere Ordner"
     HistoryEntry.SORTED -> "Downloads sortiert"
+    HistoryEntry.SORTED_SCREENSHOTS -> "Screenshots sortiert"
+    HistoryEntry.SORTED_DOCUMENTS -> "Belege und Dokumente sortiert"
     else -> ruleTitle(e.what)
 }
 
@@ -344,6 +357,8 @@ private fun historyDetail(vm: MainViewModel, e: HistoryEntry): String = when {
     e.what == HistoryEntry.PURGED -> "${files(e.count)} endgültig gelöscht · ${vm.size(e.bytes)}"
     e.what == HistoryEntry.EMPTY_DIRS -> "${e.count} entfernt"
     e.what == HistoryEntry.SORTED -> "${files(e.count)} in Unterordner gelegt"
+    e.what == HistoryEntry.SORTED_SCREENSHOTS -> "${files(e.count)} in Monatsordner gelegt"
+    e.what == HistoryEntry.SORTED_DOCUMENTS -> "${files(e.count)} nach „Pictures/Dokumente“ gelegt"
     e.held -> "angehalten bei ${files(e.count)} · ${vm.size(e.bytes)}"
     else -> buildString {
         append("${files(e.count)} verschoben · ${vm.size(e.bytes)}")
@@ -379,7 +394,7 @@ private fun RulesScreen(vm: MainViewModel) {
         }
 
         SectionTitle("Sortieren")
-        Dim("Sortieren verschiebt nur in Ordner und löscht nichts. Es läuft täglich und über „Jetzt sortieren und prüfen“; jede Sortierung lässt sich zurücknehmen.", size = 13)
+        Dim("Sortieren verschiebt nur in Ordner und löscht nichts. Es läuft täglich und über „Jetzt sortieren und prüfen“; jede Sortierung lässt sich zurücknehmen. Zurückgelegtes bleibt dann liegen, bis du die Sortierung aus- und wieder einschaltest.", size = 13)
         Panel {
             SwitchRow(
                 "Downloads nach Art",
@@ -452,7 +467,7 @@ private fun RulesScreen(vm: MainViewModel) {
             OutlinedButton(onClick = { pickFolder = true }, enabled = vm.hasAccess) { Text("Ordner schützen") }
         }
     }
-    showHits?.let { id -> HitsDialog(vm, id) { showHits = null } }
+    showHits?.let { id -> HitsScreen(vm, id) { showHits = null } }
     confirmTrash?.let { id ->
         val p = vm.previews[id]
         AlertDialog(
@@ -548,57 +563,12 @@ private fun RuleCard(vm: MainViewModel, rule: RuleConfig, onShow: () -> Unit, on
                 fontSize = 14.sp,
                 modifier = Modifier.weight(1f),
             )
-            if (p != null && p.count > 0) TextButton(onClick = onShow) { Text("Ansehen") }
+            if (p != null && p.count > 0) TextButton(onClick = onShow) { Text("Auswählen") }
         }
         if (p != null && p.count > 0) {
-            OutlinedButton(onClick = onTrash, enabled = !vm.busy) { Text("In den Papierkorb …") }
+            OutlinedButton(onClick = onTrash, enabled = !vm.busy) { Text("Alle in den Papierkorb …") }
         }
     }
-}
-
-@Composable
-private fun HitsDialog(vm: MainViewModel, id: RuleId, onClose: () -> Unit) {
-    val p = vm.previews[id]
-    val now = remember { System.currentTimeMillis() }
-    AlertDialog(
-        onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text("Schließen") } },
-        title = { Text(id.fullTitle) },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val keep = id == RuleId.WHATSAPP
-                item {
-                    Dim(
-                        if (keep) "„Behalten“ legt ein Bild ins Album „WhatsApp behalten“ – dort empfiehlt es keine Regel mehr."
-                        else "„Schützen“ nimmt eine Datei dauerhaft von allen Regeln aus.",
-                        size = 12,
-                    )
-                }
-                items(p?.hits.orEmpty().filter { it.file.path !in vm.gone }, key = { it.file.path }) { hit ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val kind = Rules.kindOf(hit.file.name)
-                        if (kind == Kind.IMAGE || kind == Kind.VIDEO) {
-                            Thumb(hit.file, hit.file.name, 44)
-                            Spacer(Modifier.width(10.dp))
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(hit.file.name, color = TextMain, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val age = ((now - hit.modified) / Rules.DAY_MS).toInt()
-                            Dim("${vm.size(hit.size)} · ${days(age)} alt · ${hit.file.parentFile?.name.orEmpty()}", size = 12)
-                        }
-                        if (keep) {
-                            TextButton(onClick = { vm.keepFile(hit.file.absolutePath) }, enabled = !vm.busy) { Text("Behalten") }
-                        } else {
-                            TextButton(onClick = { vm.protectFile(hit.file.absolutePath) }) { Text("Schützen") }
-                        }
-                    }
-                }
-                if (p != null && p.count > p.hits.size) {
-                    item { Dim("… und ${p.count - p.hits.size} weitere", size = 12) }
-                }
-            }
-        },
-    )
 }
 
 // ---------- Analyse ----------
@@ -654,6 +624,10 @@ private fun AnalysisScreen(vm: MainViewModel) {
 
             MotifPanel(vm) { selected = it }
 
+            BlurPanel(vm)
+
+            ShrinkPanel(vm)
+
             val orphans = vm.orphans.filter { o -> vm.gone.none { it.startsWith(o.path + "/") } }
             if (orphans.isNotEmpty()) {
                 Panel("Reste entfernter Apps") {
@@ -681,6 +655,7 @@ private fun AnalysisScreen(vm: MainViewModel) {
                     Thumb(File(f.path), f.name, 200)
                     Dim(Storage.relative(f.path), size = 12)
                     Dim("${vm.size(f.size)} · geändert am ${dateTime(f.modified)}", size = 12)
+                    if (Opener.canOpen(f.name)) TextButton(onClick = { vm.open(File(f.path)) }) { Text("Öffnen") }
                     TextButton(onClick = { vm.protectFile(f.path); selected = null }) { Text("Schützen") }
                 }
             },
@@ -1059,7 +1034,7 @@ private fun TrashScreen(vm: MainViewModel) {
                 )
                 Dim(
                     if (vm.trash.isEmpty()) "Was Regeln, Analyse oder du verschieben, landet hier und lässt sich zurücklegen."
-                    else "Der Papierkorb löscht nichts von selbst. Erst „Leeren“ gibt den Platz frei. Tippen öffnet eine Datei.",
+                    else "Der Papierkorb löscht nichts von selbst. Erst „Leeren“ gibt den Platz frei. Ein Tipp zeigt eine Datei größer.",
                     size = 13,
                 )
                 if (vm.trash.isNotEmpty()) {
@@ -1116,6 +1091,7 @@ private fun TrashScreen(vm: MainViewModel) {
                     Thumb(store.fileOf(e), e.name, 220)
                     Dim(e.original, size = 12)
                     Dim("Verschoben am ${dateTime(e.trashedAt)} · ${ruleTitle(e.rule)} · ${vm.size(e.size)}", size = 12)
+                    if (Opener.canOpen(e.name)) TextButton(onClick = { vm.open(store.fileOf(e), e.name) }) { Text("Öffnen") }
                     TextButton(onClick = { vm.restore(listOf(e.id), protect = true); selected = null }) {
                         Text("Zurücklegen und künftig schützen")
                     }
@@ -1164,6 +1140,9 @@ private fun ruleTitle(name: String): String = when (name) {
     MainViewModel.DUPLICATE -> "Duplikat"
     MainViewModel.SIMILAR -> "Ähnliches Foto"
     MainViewModel.MOTIF -> "Gleiches Motiv"
+    MainViewModel.REVIEW -> "Beim Durchsehen"
+    MainViewModel.BLURRY -> "Unscharfes Foto"
+    MainViewModel.SHRUNK -> "Original eines verkleinerten Videos"
     MainViewModel.ORPHAN -> "Rest einer entfernten App"
     else -> RuleId.entries.firstOrNull { it.name == name }?.fullTitle ?: name
 }
@@ -1190,12 +1169,12 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun Dim(text: String, modifier: Modifier = Modifier, size: Int = 14) {
+internal fun Dim(text: String, modifier: Modifier = Modifier, size: Int = 14) {
     Text(text, color = TextDim, fontSize = size.sp, modifier = modifier)
 }
 
 @Composable
-private fun Panel(
+internal fun Panel(
     title: String? = null,
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -1215,7 +1194,7 @@ private fun Panel(
 }
 
 @Composable
-private fun KeyValue(key: String, value: String) {
+internal fun KeyValue(key: String, value: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(key, color = TextDim, fontSize = 14.sp, modifier = Modifier.weight(1f))
         Text(value, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.Medium)
@@ -1270,7 +1249,7 @@ private fun StepButton(symbol: String, description: String, enabled: Boolean, on
 
 /** Kleines Vorschaubild für Bilder und Videos, sonst die Dateiendung. */
 @Composable
-private fun Thumb(file: File, name: String, sizeDp: Int) {
+internal fun Thumb(file: File, name: String, sizeDp: Int) {
     val kind = Rules.kindOf(name)
     val bitmap by produceState<ImageBitmap?>(null, file.path, sizeDp) {
         value = withContext(Dispatchers.IO) { runCatching { loadThumb(file, kind, sizeDp * 3) }.getOrNull() }
