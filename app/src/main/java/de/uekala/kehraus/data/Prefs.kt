@@ -102,8 +102,8 @@ object Prefs {
             .putLong("last.at", r.at)
             .putInt("last.sorted", r.sorted)
             .putInt("last.emptyDirs", r.emptyDirs)
-            .putInt("last.recFiles", r.recommendations.sumOf { it.count })
-            .putLong("last.recBytes", r.recommendedBytes)
+            .putInt("last.recFiles", r.recommended.files)
+            .putLong("last.recBytes", r.recommended.bytes)
             .putLong("freed", totalFreed(ctx) + r.purged.bytes)
             .apply()
     }

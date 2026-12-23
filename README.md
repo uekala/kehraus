@@ -41,7 +41,8 @@ Dazu als eigener Schalter: leere Ordner entfernen (in `Download`, `Pictures`, `D
 
 ## Sortieren
 
-Sortieren verschiebt nur in Ordner, löscht nichts und lässt sich je Sortierung zurücknehmen. Jede
+Sortieren verschiebt nur in Ordner, löscht nichts und lässt sich je Sortierung zurücknehmen;
+Zurückgelegtes bleibt danach liegen, bis man die Sortierung aus- und wieder einschaltet. Jede
 Sortierung hat einen eigenen Schalter (nach der Installation aus) und läuft täglich sowie über
 „Jetzt sortieren und prüfen“.
 
@@ -57,8 +58,17 @@ Sortierung hat einen eigenen Schalter (nach der Installation aus) und läuft tä
 Bei der Regel für WhatsApp-Bilder legt „Behalten“ ein Bild ins Album `Pictures/WhatsApp behalten`;
 dort empfiehlt es keine Regel mehr.
 
-Jede Regel zeigt vorab, wie viele Dateien sie im Moment treffen würde, und listet sie auf.
+Jede Regel zeigt vorab, wie viele Dateien sie im Moment treffen würde. „Auswählen“ listet alle auf: Ein Tipp
+öffnet die Datei in der passenden App, Häkchen bestimmen, was in den Papierkorb wandert oder geschützt wird.
 Versteckte Dateien und Ordner bleiben immer unberührt.
+
+## Fotos durchsehen, Belege, Zuwachs
+
+- **Fotos durchsehen:** Kamerafotos und -videos Monat für Monat. Wischen nach links heißt weg, nach rechts
+  behalten. Verschoben wird erst nach der Zusammenfassung am Ende.
+- **Belege durchsuchen:** im erkannten Text der einsortierten Belege. Der Text liegt nur in den App-Daten.
+- **Neu dazugekommen:** Jeder Lauf hält fest, wie voll Ordner und Apps sind (höchstens ein Stand je Tag,
+  35 Tage lang). Die Übersicht vergleicht mit dem Stand von vor einer Woche.
 
 ## Sicherungen
 
@@ -168,6 +178,14 @@ Das Modell stammt von Google (MediaPipe, Apache-2.0) und liegt unter
 (SHA-256 `bbbb4c51a55a53905af1daec995ca1aae355046f8839bb8c9f5ce9271394bc40`, Quelle:
 `storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/latest/`).
 
+Unscharfe Fotos sucht ein weiterer Knopf, nur im Kameraordner. Gemessen wird, wie steil die Kanten im Bild
+sind; ein scharfes Motiv vor weichem Hintergrund gilt als scharf. Die drei Stufen der Empfindlichkeit sind an
+Beispielbildern eingestellt, nicht an echten Handyfotos.
+
+Große Videos (ab 50 MB) lassen sich in Full HD und H.265 umrechnen, direkt auf dem Gerät. Vorgeschlagen wird
+nur, was mindestens 30 % und 20 MB spart; Zeitlupen bleiben außen vor. Kehraus muss dabei geöffnet bleiben. Erst
+wenn das neue Video vollständig ist, kommt das Original in den Papierkorb.
+
 Ebenfalls dort: Reste entfernter Apps – Ordner unter `Android/media`, deren App nicht mehr
 installiert ist.
 
@@ -184,4 +202,4 @@ solche Schalter bei Apps, die nicht aus einem Store kommen, zunächst.
 
 ## Geplant
 
-- Unscharfe Bilder
+- Fotos nach Thema sortieren (Essen, Tiere, Dokumente, Landschaft), mit Bildlabels auf dem Gerät

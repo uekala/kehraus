@@ -28,10 +28,10 @@ object Notifier {
 
     /** Empfehlung, etwas wegzuräumen. Verschoben wird erst nach Bestätigung in der App. */
     fun recommend(ctx: Context, r: RunResult) {
-        val n = r.recommendations.sumOf { it.count }
+        val n = r.recommended.files
         show(
             ctx, 4, "Kehraus empfiehlt aufzuräumen",
-            "Deine Regeln finden ${files(n)} (${size(ctx, r.recommendedBytes)}), die weg könnten. " +
+            "Deine Regeln finden ${files(n)} (${size(ctx, r.recommended.bytes)}), die weg könnten. " +
                 "Unter „Regeln“ siehst du, was es ist – verschoben wird nur, was du bestätigst.",
         )
     }

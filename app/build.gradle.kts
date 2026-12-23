@@ -74,5 +74,12 @@ dependencies {
     // Gleiches Motiv: Bildmodell (MobileNet V3 small, assets/motiv) über MediaPipe, läuft auf dem Gerät.
     implementation("com.google.mediapipe:tasks-vision:1.4.0")
 
+    // Videos auf dem Gerät verkleinern.
+    val media3 = "1.11.2"
+    implementation("androidx.media3:media3-common:$media3")
+    implementation("androidx.media3:media3-container:$media3")
+    implementation("androidx.media3:media3-effect:$media3")
+    implementation("androidx.media3:media3-transformer:$media3")
+
     testImplementation("junit:junit:4.13.2")
 }

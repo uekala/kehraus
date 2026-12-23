@@ -76,7 +76,34 @@ class EngineTest {
         assertTrue(trash.entries().isEmpty())
         assertEquals(0, result.moved)
         assertEquals(listOf(Recommendation(RuleId.SCREENSHOTS, 1, 7)), result.recommendations)
-        assertEquals(7L, result.recommendedBytes)
+        assertEquals(7L, result.recommended.bytes)
+    }
+
+    @Test
+    fun `was zwei Regeln finden, zählt in der Summe einmal`() {
+        file("Download/alt.apk", 300, bytes = 5)
+        file("Download/alt.zip", 300, bytes = 3)
+
+        val result = engine.run(listOf(on(RuleId.APKS), on(RuleId.DOWNLOADS)), RunOptions(), now)
+
+        assertEquals(listOf(1, 2), result.recommendations.map { it.count })
+        assertEquals(Usage(8, 2), result.recommended)
+    }
+
+    @Test
+    fun `eine Auswahl verschiebt nur ausgewählte Treffer`() {
+        val a = file("Download/a.zip", 300)
+        val b = file("Download/b.zip", 300)
+        val fresh = file("Download/neu.zip", 1)
+
+        val result = engine.trash(
+            listOf(on(RuleId.DOWNLOADS)), RunOptions(), now,
+            only = setOf(a.absolutePath, fresh.absolutePath),
+        )
+
+        assertEquals(1, result.moved)
+        assertFalse(a.exists())
+        assertTrue(b.exists() && fresh.exists())
     }
 
     @Test
