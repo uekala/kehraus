@@ -68,5 +68,12 @@ dependencies {
     // Texterkennung für Belege, läuft komplett auf dem Gerät (Modell in der App enthalten).
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
+    // Videos auf dem Gerät verkleinern.
+    val media3 = "1.11.2"
+    implementation("androidx.media3:media3-common:$media3")
+    implementation("androidx.media3:media3-container:$media3")
+    implementation("androidx.media3:media3-effect:$media3")
+    implementation("androidx.media3:media3-transformer:$media3")
+
     testImplementation("junit:junit:4.13.2")
 }

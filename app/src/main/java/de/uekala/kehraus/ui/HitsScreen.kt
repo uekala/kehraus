@@ -48,45 +48,67 @@ import de.uekala.kehraus.data.Opener
 /** Alle Treffer einer Regel: einzeln ansehen, öffnen und auswählen, was in den Papierkorb soll. */
 @Composable
 internal fun HitsScreen(vm: MainViewModel, id: RuleId, onClose: () -> Unit) {
+    val keep = id == RuleId.WHATSAPP
+    PickScreen(
+        vm,
+        title = id.fullTitle,
+        hint = if (keep) "„Behalten“ legt Bilder ins Album „WhatsApp behalten“, dort empfiehlt sie keine Regel mehr."
+        else "„Schützen“ nimmt Dateien dauerhaft von allen Regeln aus.",
+        order = "größte zuerst",
+        all = vm.previews[id]?.hits.orEmpty(),
+        keepLabel = if (keep) "Behalten" else "Schützen",
+        onKeep = { if (keep) vm.keepFiles(it) else vm.protectFiles(it) },
+        onTrash = { vm.trashHits(id, it) },
+        onClose = onClose,
+    )
+}
+
+/** Dateiliste über den ganzen Bildschirm mit Häkchen; Verschobenes verschwindet daraus von selbst. */
+@Composable
+internal fun PickScreen(
+    vm: MainViewModel,
+    title: String,
+    hint: String,
+    order: String,
+    all: List<Hit>,
+    keepLabel: String,
+    onKeep: (Set<String>) -> Unit,
+    onTrash: (Set<String>) -> Unit,
+    onClose: () -> Unit,
+    thumbDp: Int = 48,
+) {
     val now = remember { System.currentTimeMillis() }
-    val preview = vm.previews[id]
-    val hits = remember(preview, vm.gone) { preview?.hits.orEmpty().filter { it.file.path !in vm.gone } }
+    val hits = remember(all, vm.gone) { all.filter { it.file.path !in vm.gone } }
     var chosen by remember { mutableStateOf(emptySet<String>()) }
     // Zwischendurch Geschütztes oder Verschobenes zählt nicht mehr mit.
     val picked = remember(hits, chosen) { hits.filter { it.file.absolutePath in chosen } }
     val paths = picked.map { it.file.absolutePath }.toSet()
-    val all = hits.isNotEmpty() && picked.size == hits.size
-    val keep = id == RuleId.WHATSAPP
+    val everything = hits.isNotEmpty() && picked.size == hits.size
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Bg).safeDrawingPadding()) {
             Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        id.fullTitle, color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                        title, color = TextMain, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f).semantics { heading() },
                     )
                     TextButton(onClick = onClose) { Text("Schließen") }
                 }
-                Dim(
-                    "Häkchen wählen aus, ein Tipp auf die Datei öffnet sie. " +
-                        if (keep) "„Behalten“ legt Bilder ins Album „WhatsApp behalten“, dort empfiehlt sie keine Regel mehr."
-                        else "„Schützen“ nimmt Dateien dauerhaft von allen Regeln aus.",
-                    size = 12,
-                )
+                Dim("Häkchen wählen aus, ein Tipp auf die Datei öffnet sie. $hint", size = 12)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Dim("${files(hits.size)} · größte zuerst", Modifier.weight(1f), size = 13)
+                    Dim("${files(hits.size)} · $order", Modifier.weight(1f), size = 13)
                     TextButton(
-                        onClick = { chosen = if (all) emptySet() else hits.map { it.file.absolutePath }.toSet() },
+                        onClick = { chosen = if (everything) emptySet() else hits.map { it.file.absolutePath }.toSet() },
                         enabled = hits.isNotEmpty(),
-                    ) { Text(if (all) "Keine auswählen" else "Alle auswählen") }
+                    ) { Text(if (everything) "Keine auswählen" else "Alle auswählen") }
                 }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp)) {
                 if (hits.isEmpty()) item { Dim("Hier ist nichts mehr zu tun.", Modifier.padding(8.dp)) }
                 items(hits, key = { it.file.path }) { hit ->
                     val path = hit.file.absolutePath
-                    HitRow(vm, hit, now, path in chosen) { on -> chosen = if (on) chosen + path else chosen - path }
+                    HitRow(vm, hit, now, thumbDp, path in chosen) { on -> chosen = if (on) chosen + path else chosen - path }
                 }
             }
             Column(
@@ -100,12 +122,12 @@ internal fun HitsScreen(vm: MainViewModel, id: RuleId, onClose: () -> Unit) {
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { if (keep) vm.keepFiles(paths) else vm.protectFiles(paths); chosen = emptySet() },
+                        onClick = { onKeep(paths); chosen = emptySet() },
                         enabled = picked.isNotEmpty() && !vm.busy,
-                    ) { Text(if (keep) "Behalten" else "Schützen") }
+                    ) { Text(keepLabel) }
                     // Schließt die Liste, damit „Rückgängig“ in der Meldung zu sehen ist.
                     Button(
-                        onClick = { vm.trashHits(id, paths); onClose() },
+                        onClick = { onTrash(paths); onClose() },
                         enabled = picked.isNotEmpty() && !vm.busy,
                         modifier = Modifier.weight(1f),
                     ) { Text("In den Papierkorb") }
@@ -116,7 +138,7 @@ internal fun HitsScreen(vm: MainViewModel, id: RuleId, onClose: () -> Unit) {
 }
 
 @Composable
-private fun HitRow(vm: MainViewModel, hit: Hit, now: Long, checked: Boolean, onCheck: (Boolean) -> Unit) {
+private fun HitRow(vm: MainViewModel, hit: Hit, now: Long, thumbDp: Int, checked: Boolean, onCheck: (Boolean) -> Unit) {
     val name = hit.file.name
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -126,7 +148,7 @@ private fun HitRow(vm: MainViewModel, hit: Hit, now: Long, checked: Boolean, onC
             Modifier.weight(1f).clickable(enabled = Opener.canOpen(name)) { vm.open(hit.file) }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Thumb(hit.file, name, 48)
+            Thumb(hit.file, name, thumbDp)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(name, color = TextMain, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

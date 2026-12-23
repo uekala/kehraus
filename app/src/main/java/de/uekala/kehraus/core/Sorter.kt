@@ -98,16 +98,21 @@ object Journal {
     }
 
     /** Wie viele Verschiebungen sich zurücknehmen lassen. */
-    fun pending(journal: File): Int = read(journal).count { File(it.to).isFile }
+    fun pending(journal: File): Int = targets(journal).size
+
+    /** Volle Pfade der einsortierten Dateien, die sich zurücklegen lassen. */
+    fun targets(journal: File): Set<String> = read(journal).map { it.to }.filter { File(it).isFile }.toSet()
 
     /**
      * Legt alles zurück, was noch an seinem einsortierten Platz liegt. Dateien, die inzwischen
      * weiterbewegt oder gelöscht wurden, werden übersprungen. Leer gewordene Zielordner verschwinden.
      * Zurückgelegtes merkt sich die Sortierung, sonst räumte es der nächste Lauf gleich wieder weg.
+     * Mit [only] (volle Pfade am einsortierten Platz) nur diese Dateien; der Rest bleibt einsortiert.
      */
-    fun undo(journal: File): List<Move> {
+    fun undo(journal: File, only: Set<String>? = null): List<Move> {
         val undone = ArrayList<Move>()
-        for (m in read(journal).asReversed()) {
+        val (chosen, rest) = read(journal).partition { only == null || it.to in only }
+        for (m in chosen.asReversed()) {
             val now = File(m.to)
             val back = File(m.from)
             if (!now.isFile || back.exists()) continue
@@ -120,7 +125,8 @@ object Journal {
         if (undone.isNotEmpty()) {
             keptFile(journal).appendText(undone.joinToString("") { "${File(it.from).lastModified()}\t${it.from}\n" }, Charsets.UTF_8)
         }
-        journal.delete()
+        if (rest.isEmpty()) journal.delete()
+        else journal.writeText(rest.joinToString("") { "${it.from}\t${it.to}\n" }, Charsets.UTF_8)
         return undone
     }
 

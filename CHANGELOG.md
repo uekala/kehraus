@@ -1,5 +1,13 @@
 # Änderungen
 
+## 0.6.0
+
+- Fotos durchsehen: Kamerafotos Monat für Monat wischen – links weg, rechts behalten. Verschoben wird erst nach der Zusammenfassung am Ende; Behaltenes kommt nicht noch einmal
+- Neu dazugekommen: Die Übersicht zeigt, welche Ordner und Apps in der letzten Woche gewachsen sind
+- Belege durchsuchen: nach Laden, Betrag oder Stichwort im erkannten Text. „Kein Beleg“ legt ein falsch erkanntes Foto einzeln zurück
+- Analyse: unscharfe Kamerafotos finden, Empfindlichkeit in drei Stufen
+- Analyse: große Videos auf dem Handy in Full HD und H.265 umrechnen; das Original kommt in den Papierkorb, Aufnahmedatum bleibt
+
 ## 0.5.0
 
 - Regeln: Treffer einzeln auswählen – „Auswählen“ zeigt jetzt alle Dateien einer Regel, nicht nur die 200 größten; angehakte wandern in den Papierkorb oder werden geschützt bzw. behalten
