@@ -62,6 +62,14 @@ Jede Regel zeigt vorab, wie viele Dateien sie im Moment treffen würde. „Ausw�
 öffnet die Datei in der passenden App, Häkchen bestimmen, was in den Papierkorb wandert oder geschützt wird.
 Versteckte Dateien und Ordner bleiben immer unberührt.
 
+## Fotos durchsehen, Belege, Zuwachs
+
+- **Fotos durchsehen:** Kamerafotos und -videos Monat für Monat. Wischen nach links heißt weg, nach rechts
+  behalten. Verschoben wird erst nach der Zusammenfassung am Ende.
+- **Belege durchsuchen:** im erkannten Text der einsortierten Belege. Der Text liegt nur in den App-Daten.
+- **Neu dazugekommen:** Jeder Lauf hält fest, wie voll Ordner und Apps sind (höchstens ein Stand je Tag,
+  35 Tage lang). Die Übersicht vergleicht mit dem Stand von vor einer Woche.
+
 ## Sicherungen
 
 - **Nur empfehlen:** Der tägliche Lauf sortiert und zählt, verschiebt aber nichts in den Papierkorb.
@@ -156,6 +164,14 @@ verglichen. Beim ersten Mal wird jedes Foto einmal gelesen, das dauert bei viele
 die Abdrücke merkt sich die App. Verglichen wird das Aussehen, nicht das Motiv: Dasselbe aus einem
 anderen Winkel erkennt die Suche nicht.
 
+Unscharfe Fotos sucht ein weiterer Knopf, nur im Kameraordner. Gemessen wird, wie steil die Kanten im Bild
+sind; ein scharfes Motiv vor weichem Hintergrund gilt als scharf. Die drei Stufen der Empfindlichkeit sind an
+Beispielbildern eingestellt, nicht an echten Handyfotos.
+
+Große Videos (ab 50 MB) lassen sich in Full HD und H.265 umrechnen, direkt auf dem Gerät. Vorgeschlagen wird
+nur, was mindestens 30 % und 20 MB spart; Zeitlupen bleiben außen vor. Kehraus muss dabei geöffnet bleiben. Erst
+wenn das neue Video vollständig ist, kommt das Original in den Papierkorb.
+
 Ebenfalls dort: Reste entfernter Apps – Ordner unter `Android/media`, deren App nicht mehr
 installiert ist.
 
@@ -172,4 +188,4 @@ solche Schalter bei Apps, die nicht aus einem Store kommen, zunächst.
 
 ## Geplant
 
-- Fotos mit gleichem Motiv aus anderem Winkel, unscharfe Bilder
+- Fotos mit gleichem Motiv aus anderem Winkel

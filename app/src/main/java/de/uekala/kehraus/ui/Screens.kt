@@ -119,7 +119,7 @@ private fun megabytes(n: Int): String = if (n >= 1000) "${n / 1000} GB" else "$n
 /** Titel einer Regel mit ihrer Gruppe davor, wo der Titel allein nicht eindeutig wäre. */
 internal val RuleId.fullTitle: String get() = if (group == Group.WHATSAPP) "WhatsApp · $title" else title
 
-private fun dateTime(ms: Long): String = SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.GERMANY).format(Date(ms))
+internal fun dateTime(ms: Long): String = SimpleDateFormat("dd.MM.yyyy, HH:mm", Locale.GERMANY).format(Date(ms))
 
 @Composable
 fun App(vm: MainViewModel) {
@@ -306,6 +306,11 @@ private fun Overview(vm: MainViewModel, onOpenRules: () -> Unit, onOpenAnalysis:
                 },
                 dismissButton = { TextButton(onClick = { confirmAll = false }) { Text("Abbrechen") } },
             )
+        }
+
+        if (vm.hasAccess) {
+            GrowthPanel(vm)
+            PhotosPanel(vm)
         }
 
         Panel("Sortieren") {
@@ -615,6 +620,10 @@ private fun AnalysisScreen(vm: MainViewModel) {
             DuplicatesPanel(vm) { confirmAll = true }
 
             SimilarPanel(vm) { selected = it }
+
+            BlurPanel(vm)
+
+            ShrinkPanel(vm)
 
             val orphans = vm.orphans.filter { o -> vm.gone.none { it.startsWith(o.path + "/") } }
             if (orphans.isNotEmpty()) {
@@ -1063,6 +1072,9 @@ private fun ruleTitle(name: String): String = when (name) {
     MainViewModel.MANUAL -> "von Hand"
     MainViewModel.DUPLICATE -> "Duplikat"
     MainViewModel.SIMILAR -> "Ähnliches Foto"
+    MainViewModel.REVIEW -> "Beim Durchsehen"
+    MainViewModel.BLURRY -> "Unscharfes Foto"
+    MainViewModel.SHRUNK -> "Original eines verkleinerten Videos"
     MainViewModel.ORPHAN -> "Rest einer entfernten App"
     else -> RuleId.entries.firstOrNull { it.name == name }?.fullTitle ?: name
 }
@@ -1114,7 +1126,7 @@ internal fun Panel(
 }
 
 @Composable
-private fun KeyValue(key: String, value: String) {
+internal fun KeyValue(key: String, value: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(key, color = TextDim, fontSize = 14.sp, modifier = Modifier.weight(1f))
         Text(value, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.Medium)
