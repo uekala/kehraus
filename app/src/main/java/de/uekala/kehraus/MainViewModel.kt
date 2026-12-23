@@ -41,6 +41,7 @@ import de.uekala.kehraus.core.Protection
 import de.uekala.kehraus.core.Report
 import de.uekala.kehraus.core.RuleConfig
 import de.uekala.kehraus.core.RuleId
+import de.uekala.kehraus.core.Motifs
 import de.uekala.kehraus.core.Similar
 import de.uekala.kehraus.core.SimilarGroup
 import de.uekala.kehraus.core.TrashEntry
@@ -48,6 +49,7 @@ import de.uekala.kehraus.data.Apps
 import de.uekala.kehraus.data.LastRun
 import de.uekala.kehraus.data.Opener
 import de.uekala.kehraus.data.Prefs
+import de.uekala.kehraus.data.Motive
 import de.uekala.kehraus.data.Prints
 import de.uekala.kehraus.data.Sharpness
 import de.uekala.kehraus.data.Shrinker
@@ -102,6 +104,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Gruppen ähnlicher Fotos; null, solange noch nicht gesucht wurde. Die Suche startet man eigens. */
     var similar by mutableStateOf<List<SimilarGroup>?>(null); private set
+
+    /** Gruppen von Fotos mit gleichem Motiv; null, solange die Suche nicht so weit gekommen ist. */
+    var motifs by mutableStateOf<List<SimilarGroup>?>(null); private set
 
     /** Fortschrittstext, solange die Suche nach ähnlichen Fotos läuft. */
     var similarProgress by mutableStateOf<String?>(null); private set
@@ -353,6 +358,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             similarJob?.cancel()
             similar = null
+            motifs = null
             sharpJob?.cancel()
             sharpness = null
             shrinkPlans = null
@@ -379,8 +385,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Sucht in den Fotos der letzten Analyse nach Serienbildern und fast gleichen Bildern. Beim ersten Mal
-     * wird jedes Foto einmal gelesen; das dauert und lässt sich mit [cancelSimilar] abbrechen.
+     * Sucht in den Fotos der letzten Analyse nach Serienbildern und fast gleichen Bildern, danach mit dem
+     * Bildmodell nach Fotos mit gleichem Motiv. Beim ersten Mal wird jedes Foto zweimal gelesen; das dauert und
+     * lässt sich mit [cancelSimilar] abbrechen – Gelesenes bleibt gemerkt.
      */
     fun findSimilar() {
         val r = report ?: return
@@ -392,13 +399,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         similarJob = viewModelScope.launch {
             val self = coroutineContext[Job]
             try {
-                similar = withContext(Dispatchers.IO) {
+                motifs = null
+                val prints = withContext(Dispatchers.IO) {
                     val photos = Similar.candidates(r.files, r.root).filter { it.path !in skip }
                     val prints = Prints.load(ctx, photos) { done, total ->
                         similarProgress = "Fotos werden gelesen … $done von $total"
                     }
                     similarProgress = "Fotos werden verglichen …"
-                    Similar.find(prints, r.root, guard)
+                    similar = Similar.find(prints, r.root, guard)
+                    prints
+                }
+                // Zweiter Schritt: gleiches Motiv. Was schon bei den ähnlichen Fotos weg kann, bleibt außen vor.
+                val taken = similar.orEmpty().flatMap { it.others }.map { it.path }.toSet()
+                similarProgress = "Motive werden erkannt …"
+                motifs = withContext(Dispatchers.IO) {
+                    try {
+                        val vectors = Motive.load(ctx, prints.filter { it.path !in taken }) { done, total ->
+                            similarProgress = "Motive werden erkannt … $done von $total"
+                        }
+                        Motifs.find(vectors, prints, r.root, guard, taken)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        message = "Das Bildmodell ließ sich nicht starten – gleiche Motive werden diesmal nicht gesucht"
+                        emptyList()
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -659,6 +684,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val MANUAL = "MANUAL"
         const val DUPLICATE = "DUPLICATES"
         const val SIMILAR = "SIMILAR"
+        const val MOTIF = "MOTIF"
         const val ORPHAN = "ORPHAN"
         const val REVIEW = "REVIEW"
         const val BLURRY = "BLURRY"

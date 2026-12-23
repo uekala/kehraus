@@ -37,6 +37,9 @@ object Storage {
     /** Abdrücke der Fotos für den Vergleich ähnlicher Bilder. Die Zahl steigt, wenn sich die Berechnung ändert. */
     fun printCache(ctx: Context): File = File(ctx.filesDir, "fotoabdruecke-1.tsv")
 
+    /** Motiv-Reihen des Bildmodells; neue Datei, wenn sich das Modell ändert. */
+    fun motifCache(ctx: Context): File = File(ctx.filesDir, "motive-mobilenet-v3-small-1.tsv")
+
     /** Erkannter Text der einsortierten Belege, für die Suche. */
     fun docTexts(ctx: Context): File = File(ctx.filesDir, "belegtexte.tsv")
 

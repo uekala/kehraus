@@ -1,5 +1,10 @@
 # Änderungen
 
+## 0.7.0
+
+- Analyse: gleiches Motiv – Fotos derselben Szene oder Sache, auch aus anderem Winkel, die höchstens 20 Minuten auseinander aufgenommen sind, erscheinen als eigene Gruppen unter den ähnlichen Fotos. Erkannt werden sie von einem kleinen Bildmodell (MobileNet V3), das in der App steckt und ohne Internet läuft. Vorgeschlagen zum Behalten ist das schärfste Foto; was weg soll, wählt man je Gruppe per Häkchen selbst aus, mindestens ein Foto bleibt immer
+- „Ähnliche Fotos suchen“ sucht danach gleich mit; beim ersten Mal wird dafür jedes Foto ein zweites Mal gelesen, das Ergebnis merkt sich die App
+
 ## 0.6.0
 
 - Fotos durchsehen: Kamerafotos Monat für Monat wischen – links weg, rechts behalten. Verschoben wird erst nach der Zusammenfassung am Ende; Behaltenes kommt nicht noch einmal
