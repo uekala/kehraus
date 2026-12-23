@@ -26,6 +26,7 @@ import de.uekala.kehraus.core.Blur
 import de.uekala.kehraus.core.Doc
 import de.uekala.kehraus.core.DocSearch
 import de.uekala.kehraus.core.DocTexts
+import de.uekala.kehraus.core.FileInfo
 import de.uekala.kehraus.core.Growth
 import de.uekala.kehraus.core.GrowthReport
 import de.uekala.kehraus.core.Hit
