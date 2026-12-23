@@ -205,6 +205,14 @@ object Rules {
         return hits
     }
 
+    /** Umfang mehrerer Trefferlisten zusammen. Eine Datei, die in mehreren steht, zählt nur einmal. */
+    fun together(lists: Collection<List<Hit>>): Usage {
+        val seen = HashSet<String>()
+        var bytes = 0L
+        for (hits in lists) for (h in hits) if (seen.add(h.file.absolutePath)) bytes += h.size
+        return Usage(bytes, seen.size)
+    }
+
     /** Liegt [file] unterhalb von [base] in einem Ordner namens [folderName]? */
     private fun isInside(file: File, base: File, folderName: String): Boolean {
         var d = file.parentFile

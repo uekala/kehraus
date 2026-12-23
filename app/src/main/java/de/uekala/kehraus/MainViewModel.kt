@@ -32,6 +32,7 @@ import de.uekala.kehraus.core.SimilarGroup
 import de.uekala.kehraus.core.TrashEntry
 import de.uekala.kehraus.data.Apps
 import de.uekala.kehraus.data.LastRun
+import de.uekala.kehraus.data.Opener
 import de.uekala.kehraus.data.Prefs
 import de.uekala.kehraus.data.Prints
 import de.uekala.kehraus.data.Storage
@@ -43,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Was eine Regel im Moment treffen würde. [hits] enthält höchstens die 200 größten Dateien. */
+/** Was eine Regel im Moment treffen würde, größte Dateien zuerst. */
 data class Preview(val count: Int, val bytes: Long, val hits: List<Hit>)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -128,20 +129,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val guard = protection
             val (plan, pending) = withContext(Dispatchers.IO) {
                 runCatching {
-                    DownloadSorter.plan(Storage.root, now, protection = guard).size to DownloadSorter.pending(Storage.sortJournal(ctx))
+                    Journal.open(DownloadSorter.plan(Storage.root, now, protection = guard), Storage.sortJournal(ctx)).size to DownloadSorter.pending(Storage.sortJournal(ctx))
                 }.getOrDefault(0 to 0)
             }
             sortPreview = plan
             sortPending = pending
             withContext(Dispatchers.IO) {
                 runCatching {
-                    val shots = ScreenshotSorter.plan(Storage.root, now, guard).size
+                    val shots = Journal.open(ScreenshotSorter.plan(Storage.root, now, guard), Storage.screenshotJournal(ctx)).size
                     val shotsPending = Journal.pending(Storage.screenshotJournal(ctx))
                     val cache = DocCache(Storage.docCache(ctx)).load()
                     listOf(
                         shots, shotsPending, cache.size,
                         Documents.candidates(Storage.root, now, cache, guard).size,
-                        Documents.plan(Storage.root, now, cache, guard).size,
+                        Journal.open(Documents.plan(Storage.root, now, cache, guard), Storage.docJournal(ctx)).size,
                         Journal.pending(Storage.docJournal(ctx)),
                     )
                 }.getOrNull()
@@ -170,7 +171,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Der Inhaltsvergleich liest viele Dateien ganz. Solange die Regel aus ist, läuft er nur im Reiter Analyse.
         if (rule.id == RuleId.DUPLICATES && !rule.enabled) return Preview(-1, 0, emptyList())
         val hits = runCatching { Storage.engine().preview(rule, now, guard) }.getOrDefault(emptyList())
-        return Preview(hits.size, hits.sumOf { it.size }, hits.sortedByDescending { it.size }.take(200))
+        return Preview(hits.size, hits.sumOf { it.size }, hits.sortedByDescending { it.size })
     }
 
     fun setRule(c: RuleConfig) {
@@ -210,8 +211,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Verschiebt, was eine Regel gerade findet, in den Papierkorb. Nur nach Bestätigung in der Oberfläche aufrufen. */
-    fun trashRule(id: RuleId) = trashAction(undoable = true) {
-        val r = Runner.trash(ctx, setOf(id)) ?: return@trashAction "Erst den Dateizugriff erlauben"
+    fun trashRule(id: RuleId) = trashHits(id, null)
+
+    /** Wie [trashRule], aber nur die ausgewählten Dateien (volle Pfade); null = alle Treffer. */
+    fun trashHits(id: RuleId, paths: Set<String>?) = trashAction(undoable = true) {
+        val r = Runner.trash(ctx, setOf(id), paths) ?: return@trashAction "Erst den Dateizugriff erlauben"
         buildString {
             append("${files(r.moved)} (${size(r.movedBytes)}) in den Papierkorb verschoben")
             if (r.failed > 0) append(" · ${files(r.failed)} ließen sich nicht verschieben")
@@ -396,8 +400,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
-    fun protectFile(path: String) {
-        saveProtection(protection.copy(files = protection.files + path))
+    fun protectFile(path: String) = protectFiles(setOf(path))
+
+    fun protectFiles(paths: Set<String>) {
+        saveProtection(protection.copy(files = protection.files + paths))
         refresh()
     }
 
@@ -422,6 +428,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSortDownloads(v: Boolean) {
         sortDownloads = v
         Prefs.setSortDownloads(ctx, v)
+        if (v) sortAgain(Storage.sortJournal(ctx))
+    }
+
+    /** Wer eine Sortierung neu einschaltet, will auch einsortieren, was er früher zurückgelegt hat. */
+    private fun sortAgain(journal: File) {
+        Journal.forgetKept(journal)
+        refresh()
     }
 
     /** Legt alle einsortierten Downloads zurück an ihren alten Platz. */
@@ -434,6 +447,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSortScreenshots(v: Boolean) {
         sortScreenshots = v
         Prefs.setSortScreenshots(ctx, v)
+        if (v) sortAgain(Storage.screenshotJournal(ctx))
     }
 
     fun undoScreenshots() = trashAction {
@@ -445,6 +459,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun updateSortDocs(v: Boolean) {
         sortDocs = v
         Prefs.setSortDocs(ctx, v)
+        if (v) sortAgain(Storage.docJournal(ctx))
     }
 
     fun undoDocs() = trashAction {
@@ -453,12 +468,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         "${files(undone.size)} an ihren alten Platz zurückgelegt"
     }
 
-    /** Legt ein WhatsApp-Bild ins Album „WhatsApp behalten“, damit keine Regel es mehr empfiehlt. */
-    fun keepFile(path: String) = trashAction {
-        val kept = Keeper.keep(Storage.root, File(path)) ?: return@trashAction "Ließ sich nicht verschieben"
-        Storage.rescan(ctx, listOf(path, kept.absolutePath))
-        gone = gone + path
-        "Nach „WhatsApp behalten“ gelegt"
+    /** Legt WhatsApp-Bilder ins Album „WhatsApp behalten“, damit keine Regel sie mehr empfiehlt. */
+    fun keepFiles(paths: Set<String>) = trashAction {
+        val kept = paths.mapNotNull { path -> Keeper.keep(Storage.root, File(path))?.let { path to it.absolutePath } }
+        Storage.rescan(ctx, kept.flatMap { listOf(it.first, it.second) })
+        gone = gone + kept.map { it.first }
+        if (kept.size == paths.size) "${files(kept.size)} nach „WhatsApp behalten“ gelegt"
+        else "${kept.size} von ${paths.size} nach „WhatsApp behalten“ gelegt"
+    }
+
+    /** Öffnet eine Datei in der passenden App. [name] ist der ursprüngliche Name, falls sie im Papierkorb liegt. */
+    fun open(file: File, name: String = file.name) {
+        if (!Opener.open(ctx, file, name)) message = "Keine App gefunden, die diese Datei öffnen kann"
     }
 
     fun updateEmptyDirs(v: Boolean) {

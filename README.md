@@ -41,7 +41,8 @@ Dazu als eigener Schalter: leere Ordner entfernen (in `Download`, `Pictures`, `D
 
 ## Sortieren
 
-Sortieren verschiebt nur in Ordner, löscht nichts und lässt sich je Sortierung zurücknehmen. Jede
+Sortieren verschiebt nur in Ordner, löscht nichts und lässt sich je Sortierung zurücknehmen;
+Zurückgelegtes bleibt danach liegen, bis man die Sortierung aus- und wieder einschaltet. Jede
 Sortierung hat einen eigenen Schalter (nach der Installation aus) und läuft täglich sowie über
 „Jetzt sortieren und prüfen“.
 
@@ -57,7 +58,8 @@ Sortierung hat einen eigenen Schalter (nach der Installation aus) und läuft tä
 Bei der Regel für WhatsApp-Bilder legt „Behalten“ ein Bild ins Album `Pictures/WhatsApp behalten`;
 dort empfiehlt es keine Regel mehr.
 
-Jede Regel zeigt vorab, wie viele Dateien sie im Moment treffen würde, und listet sie auf.
+Jede Regel zeigt vorab, wie viele Dateien sie im Moment treffen würde. „Auswählen“ listet alle auf: Ein Tipp
+öffnet die Datei in der passenden App, Häkchen bestimmen, was in den Papierkorb wandert oder geschützt wird.
 Versteckte Dateien und Ordner bleiben immer unberührt.
 
 ## Sicherungen
