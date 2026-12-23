@@ -53,10 +53,37 @@ object DownloadSorter {
  * damit sie sich später geschlossen zurücknehmen lässt. Gelöscht wird hier nie etwas.
  */
 object Journal {
-    /** Führt die Verschiebungen aus und hängt sie an [journal] an. Liefert, was wirklich verschoben wurde. */
+    /** Zurückgelegte Dateien mit ihrer Änderungszeit: Sie bleiben liegen, bis [forgetKept] die Liste verwirft. */
+    private fun keptFile(journal: File) = File(journal.path + ".bleibt")
+
+    private fun kept(journal: File): Map<String, Long> {
+        val file = keptFile(journal)
+        if (!file.isFile) return emptyMap()
+        return file.readLines(Charsets.UTF_8).mapNotNull { line ->
+            val p = line.split('\t')
+            val modified = p[0].toLongOrNull()
+            if (p.size == 2 && modified != null) p[1] to modified else null
+        }.toMap()
+    }
+
+    /** [moves] ohne die Dateien, die der Nutzer schon einmal zurückgelegt hat. */
+    fun open(moves: List<Move>, journal: File): List<Move> {
+        val kept = kept(journal)
+        return if (kept.isEmpty()) moves else moves.filter { kept[it.from] != File(it.from).lastModified() }
+    }
+
+    /** Zurückgelegtes darf wieder einsortiert werden. */
+    fun forgetKept(journal: File) {
+        keptFile(journal).delete()
+    }
+
+    /**
+     * Führt die Verschiebungen aus und hängt sie an [journal] an. Liefert, was wirklich verschoben wurde.
+     * Was der Nutzer zurückgelegt hat, bleibt liegen.
+     */
     fun apply(moves: List<Move>, journal: File): List<Move> {
         val done = ArrayList<Move>()
-        for (m in moves) {
+        for (m in open(moves, journal)) {
             val from = File(m.from)
             if (!from.isFile) continue
             val target = free(File(m.to))
@@ -76,6 +103,7 @@ object Journal {
     /**
      * Legt alles zurück, was noch an seinem einsortierten Platz liegt. Dateien, die inzwischen
      * weiterbewegt oder gelöscht wurden, werden übersprungen. Leer gewordene Zielordner verschwinden.
+     * Zurückgelegtes merkt sich die Sortierung, sonst räumte es der nächste Lauf gleich wieder weg.
      */
     fun undo(journal: File): List<Move> {
         val undone = ArrayList<Move>()
@@ -88,6 +116,9 @@ object Journal {
                 undone.add(m)
                 now.parentFile?.let { if (it.list()?.isEmpty() == true) it.delete() }
             }
+        }
+        if (undone.isNotEmpty()) {
+            keptFile(journal).appendText(undone.joinToString("") { "${File(it.from).lastModified()}\t${it.from}\n" }, Charsets.UTF_8)
         }
         journal.delete()
         return undone

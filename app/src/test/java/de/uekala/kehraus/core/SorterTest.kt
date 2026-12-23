@@ -99,6 +99,42 @@ class SorterTest {
     }
 
     @Test
+    fun `Zurückgelegtes bleibt liegen, bis die Sortierung neu eingeschaltet wird`() {
+        val a = file("Download/a.pdf", 30)
+        sort()
+        DownloadSorter.undo(journal)
+        assertTrue(a.isFile)
+
+        assertEquals(0, sort().size)
+        assertEquals(0, Journal.open(DownloadSorter.plan(root, now), journal).size)
+        assertTrue(a.isFile)
+
+        // Eine andere Datei mit gleichem Namen gilt nicht als zurückgelegt.
+        file("Download/a.pdf", 20)
+        assertEquals(1, sort().size)
+        DownloadSorter.undo(journal)
+
+        Journal.forgetKept(journal)
+        assertEquals(1, sort().size)
+    }
+
+    @Test
+    fun `der Verlauf nennt jede Sortierung beim Namen`() {
+        val engine = Engine(root, Trash(File(root, "Kehraus/Papierkorb")))
+        file("Download/a.pdf", 30)
+        file("Pictures/Screenshots/s.png", 90)
+        val result = engine.run(emptyList(), RunOptions(sortJournal = journal, screenshotJournal = File(root, "app/s.tsv")), now)
+        val history = History(File(root, "app/verlauf.tsv"))
+
+        history.record(result.copy(sorted = result.sorted + 3, sortedDocuments = 3))
+
+        assertEquals(
+            mapOf(HistoryEntry.SORTED to 1, HistoryEntry.SORTED_SCREENSHOTS to 1, HistoryEntry.SORTED_DOCUMENTS to 3),
+            history.entries().associate { it.what to it.count },
+        )
+    }
+
+    @Test
     fun `der Lauf sortiert nur mit Schalter und meldet die Zahl`() {
         val engine = Engine(root, Trash(File(root, "Kehraus/Papierkorb")))
         file("Download/a.pdf", 30)

@@ -1,5 +1,14 @@
 # Änderungen
 
+## 0.5.0
+
+- Regeln: Treffer einzeln auswählen – „Auswählen“ zeigt jetzt alle Dateien einer Regel, nicht nur die 200 größten; angehakte wandern in den Papierkorb oder werden geschützt bzw. behalten
+- Dateien öffnen: Videos, PDFs und andere Dateien lassen sich aus der Trefferliste, der Analyse und dem Papierkorb heraus in der passenden App ansehen
+- „Zurücknehmen“ hält: Zurückgelegte Dateien räumt der nächste tägliche Lauf nicht wieder weg. Erst wer die Sortierung aus- und wieder einschaltet, lässt sie neu einsortieren
+- Übersicht: „Sortieren ist aus“ erscheint nur noch, wenn wirklich jede Sortierung aus ist
+- Übersicht und Erinnerung: Dateien, die mehrere Regeln finden, zählen in der Summe nur einmal
+- Verlauf: Screenshots und Belege stehen unter eigenem Namen statt unter „Downloads sortiert“
+
 ## 0.3.0
 
 - Helles Farbschema: Die App folgt der Systemeinstellung (hell oder dunkel).

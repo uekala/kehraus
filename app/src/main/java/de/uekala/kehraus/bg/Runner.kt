@@ -40,6 +40,7 @@ object Runner {
             if (moved.isNotEmpty()) {
                 result = result.copy(
                     sorted = result.sorted + moved.size,
+                    sortedDocuments = moved.size,
                     changedPaths = result.changedPaths + moved.flatMap { listOf(it.from, it.to) },
                 )
             }
@@ -76,11 +77,14 @@ object Runner {
         return Journal.apply(Documents.plan(Storage.root, now, cache.load(), protection), Storage.docJournal(ctx))
     }
 
-    /** Verschiebt die Treffer der genannten Regeln in den Papierkorb – nur nach Bestätigung durch den Nutzer. */
-    fun trash(ctx: Context, ids: Set<RuleId>): RunResult? {
+    /**
+     * Verschiebt die Treffer der genannten Regeln in den Papierkorb – nur nach Bestätigung durch den Nutzer.
+     * Mit [only] (volle Pfade) nur die ausgewählten Treffer.
+     */
+    fun trash(ctx: Context, ids: Set<RuleId>, only: Set<String>? = null): RunResult? {
         if (!Storage.hasAccess() || ids.isEmpty()) return null
         val rules = Prefs.rules(ctx).filter { it.id in ids }
-        val result = Storage.engine().trash(rules, options(ctx, confirmed = ids), System.currentTimeMillis())
+        val result = Storage.engine().trash(rules, options(ctx, confirmed = ids), System.currentTimeMillis(), only)
         runCatching { Storage.history(ctx).record(result) }
         Storage.rescan(ctx, result.changedPaths)
         return result
