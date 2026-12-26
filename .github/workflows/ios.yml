@@ -1,0 +1,151 @@
+name: iOS bauen
+
+# Kern-Tests unter Linux (günstig), dann auf macOS: Prüfung „kein Internet“, Xcode-Projekt aus project.yml
+# und eine unsignierte IPA als Artefakt.
+# TestFlight („Run workflow“ mit Haken „Signieren und zu TestFlight hochladen“): signiert über einen App-Store-Connect-
+# API-Schlüssel (Apple verwaltet Zertifikat und Profil) und lädt den Build hoch. Braucht die Secrets
+# APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID und ASC_KEY_P8 (Inhalt der .p8-Datei).
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Signieren und zu TestFlight hochladen"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kern:
+    runs-on: ubuntu-latest
+    container: swift:6.1-noble
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Kern-Tests
+        working-directory: ios/Kern
+        run: swift test
+
+  app:
+    needs: kern
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Kein Internet
+        run: |
+          # Kehraus hat keinen Netzwerkcode und lädt nichts aus iCloud nach.
+          if grep -rnE 'URLSession|NWConnection|import Network|isNetworkAccessAllowed *= *true|WKWebView' ios/App ios/Kern/Sources; then
+            echo "::error::Netzwerkzugriff in der iOS-App gefunden"
+            exit 1
+          fi
+
+      - name: Xcode-Projekt erzeugen
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Bauen (unsigniert)
+        working-directory: ios
+        run: |
+          xcodebuild -version
+          xcodebuild archive \
+            -project Kehraus.xcodeproj -scheme Kehraus -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Kehraus.xcarchive" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > "$RUNNER_TEMP/build.log" 2>&1 || {
+              grep -E 'error:' "$RUNNER_TEMP/build.log" | sort -u | head -60
+              tail -n 40 "$RUNNER_TEMP/build.log"
+              exit 1
+            }
+          grep -E 'warning:.*/ios/(App|Kern)/' "$RUNNER_TEMP/build.log" | sort -u | head -40 || true
+          VERSION="$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)"/\1/p' project.yml)"
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/Kehraus.xcarchive/Products/Applications/Kehraus.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "kehraus-ios-$VERSION-unsigniert.ipa" Payload)
+          ls -la "$RUNNER_TEMP/ipa"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kehraus-ios-unsigniert
+          path: ${{ runner.temp }}/ipa/*.ipa
+          if-no-files-found: error
+
+  testflight:
+    needs: app
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight
+    runs-on: macos-15
+    timeout-minutes: 40
+    environment: testflight
+    env:
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Secrets prüfen
+        run: |
+          for s in TEAM_ID KEY_ID ISSUER_ID KEY_P8; do
+            if [ -z "${!s}" ]; then
+              echo "::error::Secret für $s fehlt (siehe README, Abschnitt TestFlight)"
+              exit 1
+            fi
+          done
+
+      - name: Schlüssel ablegen
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s\n' "$KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/asc/AuthKey.p8"
+
+      - name: Xcode-Projekt erzeugen
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Signiert bauen und hochladen
+        working-directory: ios
+        run: |
+          AUTH=(-allowProvisioningUpdates
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8"
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID")
+          xcodebuild archive \
+            -project Kehraus.xcodeproj -scheme Kehraus -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Kehraus.xcarchive" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            "${AUTH[@]}" > "$RUNNER_TEMP/archive.log" 2>&1 || {
+              grep -E 'error:' "$RUNNER_TEMP/archive.log" | sort -u | head -60
+              tail -n 40 "$RUNNER_TEMP/archive.log"
+              exit 1
+            }
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Kehraus.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}"
+          echo "Build ${{ github.run_number }} ist hochgeladen; TestFlight braucht danach meist 10 bis 30 Minuten." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Schlüssel löschen
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"

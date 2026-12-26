@@ -99,6 +99,57 @@ Der Papierkorb übersteht deshalb auch eine Neuinstallation.
 
 Sortiert und geprüft wird einmal am Tag im Hintergrund oder sofort über „Jetzt sortieren und prüfen“.
 
+## iPhone (iOS)
+
+Im Ordner `ios/` liegt eine eigene iOS-App (SwiftUI, ab iOS 17). iOS lässt Apps nur an die
+Fotomediathek – nicht an WhatsApp-Ordner, Downloads oder andere Apps. Die iOS-Version räumt deshalb
+nur Fotos und Videos auf:
+
+- **Regeln** (nach der Installation aus): Screenshots (älter als 30 Tage),
+  große Videos (ab 200 MB, älter als 180 Tage), Album „WhatsApp“ (älter als 60 Tage, außer
+  „WhatsApp behalten“), nicht ausgewählte Serienbilder, fast gleiche Fotos (derselbe Abdruck wie
+  unter Android) und gleiches Motiv (Bildmodell des iPhones, Vision, höchstens 20 Minuten
+  auseinander, Schwelle einstellbar).
+- **Sortieren** legt Einträge nur in Alben im Ordner „Kehraus“ der Fotos-App: Screenshots nach
+  Monat und Belege (Texterkennung des iPhones). Die Fotos bleiben auch in „Alle Fotos“; jede
+  Sortierung lässt sich zurücknehmen.
+- **Papierkorb** ist das Album „Kehraus Papierkorb“. Gelöscht wird erst beim Leeren; iOS fragt dann
+  selbst nach und hebt alles noch 30 Tage unter „Zuletzt gelöscht“ auf.
+- **Schutz:** Favoriten fasst Kehraus nie an; dazu einzelne Fotos und ganze Alben.
+- Kein Netzwerkcode, nichts wird aus iCloud geladen (die CI prüft das). Fotos, die nur in iCloud
+  liegen, werden nicht verglichen.
+- Geprüft wird nur bei geöffneter App über „Jetzt sortieren und prüfen“ – iOS erlaubt keine langen
+  Läufe im Hintergrund.
+
+Die Logik ohne Fotos-Framework liegt in `ios/Kern` und lässt sich auch unter Linux testen
+(`cd ios/Kern && swift test`). Die CI (*iOS bauen*) testet sie, erzeugt das Xcode-Projekt aus
+`ios/project.yml` mit XcodeGen und baut eine unsignierte IPA als Artefakt.
+
+### TestFlight
+
+Aufs iPhone kommt Kehraus über TestFlight. Einmalig einrichten:
+
+1. Im [Apple Developer Program](https://developer.apple.com/programs/enroll/) anmelden (99 € im Jahr).
+   Die **Team ID** steht danach unter *Membership details*.
+2. In [App Store Connect](https://appstoreconnect.apple.com) unter *Apps → + → Neue App* anlegen:
+   Plattform iOS, Name z. B. „Kehraus“, Sprache Deutsch, Bundle-ID `de.uekala.kehraus`. Steht die
+   Bundle-ID nicht zur Auswahl, sie vorher unter *Certificates, Identifiers & Profiles → Identifiers*
+   registrieren. SKU beliebig, etwa `kehraus`.
+3. In App Store Connect unter *Benutzer und Zugriff → Integrationen → App Store Connect API* einen
+   Teamschlüssel mit der Rolle **Admin** erzeugen (Admin braucht es, damit die CI Zertifikat und
+   Profil selbst anlegen darf). Die `.p8`-Datei lässt sich nur einmal laden. **Key ID** und
+   **Issuer ID** stehen auf derselben Seite.
+4. Im Repo unter *Settings → Secrets and variables → Actions* vier Secrets anlegen:
+   `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` und `ASC_KEY_P8` (der ganze Inhalt der `.p8`-Datei).
+   Oder am eigenen Rechner: `gh secret set ASC_KEY_P8 < AuthKey_XXXX.p8` und so weiter.
+5. TestFlight-App auf dem iPhone installieren. In App Store Connect unter *TestFlight → Interne Tests*
+   eine Gruppe anlegen und sich selbst hinzufügen.
+
+Danach: *Actions → iOS bauen → Run workflow* (Branch `main`), Haken „Signieren und zu TestFlight
+hochladen“. Nach 10 bis 30 Minuten erscheint der Build in TestFlight. Die Build-Nummer ist die
+Laufnummer des Workflows; für eine neue Version `MARKETING_VERSION` in `ios/project.yml` erhöhen.
+TestFlight-Builds laufen nach 90 Tagen ab.
+
 ## Bauen und Releases
 
 - Push auf `main` und Pull Requests: Tests, Prüfung „kein Internet“, Testversion als Artefakt
