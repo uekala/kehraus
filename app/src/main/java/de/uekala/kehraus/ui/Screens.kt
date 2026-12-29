@@ -669,7 +669,8 @@ private fun AnalysisScreen(vm: MainViewModel) {
     }
 
     if (confirmAll) {
-        val copies = vm.duplicates.orEmpty().flatMap { it.copies }.filter { it.path !in vm.gone }
+        val groups = openDuplicates(vm)
+        val copies = groups.flatMap { it.copies }
         AlertDialog(
             onDismissRequest = { confirmAll = false },
             title = { Text("Alle Kopien verschieben?") },
@@ -680,7 +681,7 @@ private fun AnalysisScreen(vm: MainViewModel) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { vm.trashFiles(copies.map { it.path }, MainViewModel.DUPLICATE); confirmAll = false }) {
+                TextButton(onClick = { vm.trashCopies(groups); confirmAll = false }) {
                     Text("Verschieben")
                 }
             },
@@ -732,11 +733,16 @@ private fun FileRow(vm: MainViewModel, f: FileInfo, onClick: () -> Unit) {
     }
 }
 
+/** Duplikat-Gruppen, deren Original seit der Analyse nicht weggeräumt wurde, ohne schon verschobene Kopien. */
+private fun openDuplicates(vm: MainViewModel): List<DupGroup> =
+    vm.duplicates.orEmpty().filter { it.keep.path !in vm.gone }
+        .map { g -> g.copy(copies = g.copies.filter { it.path !in vm.gone }) }
+        .filter { it.copies.isNotEmpty() }
+
 @Composable
 private fun DuplicatesPanel(vm: MainViewModel, onAll: () -> Unit) {
     val all = vm.duplicates
-    val groups = all.orEmpty().map { g -> g.copy(copies = g.copies.filter { it.path !in vm.gone }) }
-        .filter { it.copies.isNotEmpty() && it.keep.path !in vm.gone }
+    val groups = openDuplicates(vm)
     Panel("Exakte Duplikate") {
         when {
             all == null -> Dim("Wird gesucht …")
@@ -762,7 +768,7 @@ private fun DupRow(vm: MainViewModel, g: DupGroup) {
             Dim("bleibt: ${Storage.relative(g.keep.parent)}", size = 12)
             Dim("${files(g.copies.size)} doppelt · ${vm.size(g.wasted)} · in ${g.copies.map { it.parent.substringAfterLast('/') }.distinct().joinToString(", ")}", size = 12)
         }
-        TextButton(onClick = { vm.trashFiles(g.copies.map { it.path }, MainViewModel.DUPLICATE) }, enabled = !vm.busy) { Text("In den Papierkorb") }
+        TextButton(onClick = { vm.trashCopies(listOf(g)) }, enabled = !vm.busy) { Text("In den Papierkorb") }
     }
 }
 

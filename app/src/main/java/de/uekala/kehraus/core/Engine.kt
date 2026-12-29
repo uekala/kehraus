@@ -64,16 +64,19 @@ data class RunOptions(
 )
 
 /** Ein Aufräum-Lauf: abgelaufenen Papierkorb leeren, jede eingeschaltete Regel anwenden, Reste entfernen. */
-class Engine(private val root: File, val trash: Trash) {
+class Engine(private val root: File, val trash: Trash, private val hashes: HashCache? = null) {
 
-    fun preview(rule: RuleConfig, now: Long, protection: Protection = Protection()): List<Hit> =
-        if (rule.id == RuleId.DUPLICATES) duplicateCopies(protection)
+    /** Was die Regel im Moment trifft, zum Anzeigen und Zählen. Duplikate dürfen dabei aus gemerkten Prüfsummen kommen. */
+    fun preview(rule: RuleConfig, now: Long, protection: Protection = Protection()): List<Hit> = hits(rule, now, protection, hashes)
+
+    private fun hits(rule: RuleConfig, now: Long, protection: Protection, cache: HashCache?): List<Hit> =
+        if (rule.id == RuleId.DUPLICATES) duplicateCopies(protection, cache)
         else Rules.find(root, rule, now, exclude = trash.dir, protection = protection)
 
     /** Die Kopien aller Duplikat-Gruppen; das jeweilige Original ist nicht dabei. */
-    private fun duplicateCopies(protection: Protection): List<Hit> {
+    private fun duplicateCopies(protection: Protection, cache: HashCache?): List<Hit> {
         val report = Analysis.scan(root, trash.dir)
-        return Duplicates.find(report.files, report.root, protection)
+        return Duplicates.find(report.files, report.root, protection, cache = cache)
             .flatMap { it.copies }
             .map { Hit(File(it.path), it.size, it.modified) }
     }
@@ -119,7 +122,8 @@ class Engine(private val root: File, val trash: Trash) {
         val purged = purge(options, now)
         val changed = ArrayList<String>()
         val results = rules.map { rule ->
-            val hits = preview(rule, now, options.protection).filter { only == null || it.file.absolutePath in only }
+            // Hier ohne gemerkte Prüfsummen: Vor dem Verschieben zählt nur, was wirklich in den Dateien steht.
+            val hits = hits(rule, now, options.protection, cache = null).filter { only == null || it.file.absolutePath in only }
             if (rule.id !in options.confirmed && options.brake.trips(hits)) {
                 return@map RuleResult(rule.id, 0, 0, 0, held = true, heldCount = hits.size, heldBytes = hits.sumOf { it.size })
             }

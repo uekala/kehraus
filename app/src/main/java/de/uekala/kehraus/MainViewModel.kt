@@ -221,7 +221,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun preview(rule: RuleConfig, now: Long, guard: Protection): Preview {
         // Der Inhaltsvergleich liest viele Dateien ganz. Solange die Regel aus ist, läuft er nur im Reiter Analyse.
         if (rule.id == RuleId.DUPLICATES && !rule.enabled) return Preview(-1, 0, emptyList())
-        val hits = runCatching { Storage.engine().preview(rule, now, guard) }.getOrDefault(emptyList())
+        val hits = runCatching { Storage.engine(ctx).preview(rule, now, guard) }.getOrDefault(emptyList())
         return Preview(hits.size, hits.sumOf { it.size }, hits.sortedByDescending { it.size })
     }
 
@@ -267,6 +267,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Wie [trashRule], aber nur die ausgewählten Dateien (volle Pfade); null = alle Treffer. */
     fun trashHits(id: RuleId, paths: Set<String>?) = trashAction(undoable = true) {
         val r = Runner.trash(ctx, setOf(id), paths) ?: return@trashAction "Erst den Dateizugriff erlauben"
+        gone = gone + r.changedPaths
         buildString {
             append("${files(r.moved)} (${size(r.movedBytes)}) in den Papierkorb verschoben")
             if (r.failed > 0) append(" · ${files(r.failed)} ließen sich nicht verschieben")
@@ -277,6 +278,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun trashRecommended(ids: Set<RuleId>) = trashAction(undoable = true) {
         if (ids.isEmpty()) return@trashAction "Nichts zu verschieben"
         val r = Runner.trash(ctx, ids) ?: return@trashAction "Erst den Dateizugriff erlauben"
+        gone = gone + r.changedPaths
         buildString {
             append("${files(r.moved)} (${size(r.movedBytes)}) in den Papierkorb verschoben")
             if (r.failed > 0) append(" · ${files(r.failed)} ließen sich nicht verschieben")
@@ -287,6 +289,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val store = Storage.trash()
         val restored = ids.mapNotNull { store.restore(it) }
         Storage.rescan(ctx, restored.map { it.absolutePath })
+        gone = gone - restored.map { it.absolutePath }.toSet()
         if (protect && restored.isNotEmpty()) {
             saveProtection(protection.copy(files = protection.files + restored.map { it.absolutePath }))
         }
@@ -374,7 +377,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 analyzing = "Duplikate werden gesucht …"
                 duplicates = withContext(Dispatchers.IO) {
                     runCatching {
-                        Duplicates.find(r.files, r.root, guard) { done, total ->
+                        Duplicates.find(r.files, r.root, guard, cache = Storage.hashCache(ctx)) { done, total ->
                             analyzing = "Duplikate werden gesucht … $done von $total"
                         }
                     }.getOrDefault(emptyList())
@@ -570,6 +573,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         else "${moved.size} von ${paths.size} verschoben"
     }
 
+    /**
+     * Verschiebt die Kopien der [groups] in den Papierkorb. Jede wird vorher frisch mit dem Original verglichen;
+     * fehlt das Original inzwischen oder ist der Inhalt anders, bleibt die Kopie liegen.
+     */
+    fun trashCopies(groups: List<DupGroup>) = trashAction(undoable = true) {
+        val store = Storage.trash()
+        val now = System.currentTimeMillis()
+        val moved = ArrayList<String>()
+        var bytes = 0L
+        for (g in groups) {
+            for (c in Duplicates.confirmed(g, protection)) {
+                val entry = store.add(File(c.path), DUPLICATE, now) ?: continue
+                moved += c.path
+                bytes += entry.size
+            }
+        }
+        Storage.rescan(ctx, moved)
+        gone = gone + moved
+        val left = groups.sumOf { it.copies.size } - moved.size
+        buildString {
+            append("${files(moved.size)} (${size(bytes)}) in den Papierkorb verschoben")
+            if (left > 0) append(" · ${files(left)} übersprungen – bitte die Analyse neu starten")
+        }
+    }
+
     /** Legt den ganzen Ordner einer nicht mehr installierten App in den Papierkorb. */
     fun trashOrphan(orphan: Orphan) {
         val r = report ?: return
@@ -629,7 +657,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun undoSort() = trashAction {
         val undone = DownloadSorter.undo(Storage.sortJournal(ctx))
         Storage.rescan(ctx, undone.flatMap { listOf(it.from, it.to) })
-        "${files(undone.size)} zurück in den Download-Ordner gelegt"
+        "${files(undone.size)} zurück in den Download-Ordner gelegt" + blocked(Storage.sortJournal(ctx))
     }
 
     fun updateSortScreenshots(v: Boolean) {
@@ -641,7 +669,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun undoScreenshots() = trashAction {
         val undone = Journal.undo(Storage.screenshotJournal(ctx))
         Storage.rescan(ctx, undone.flatMap { listOf(it.from, it.to) })
-        "${files(undone.size)} zurück nach Screenshots gelegt"
+        "${files(undone.size)} zurück nach Screenshots gelegt" + blocked(Storage.screenshotJournal(ctx))
     }
 
     fun updateSortDocs(v: Boolean) {
@@ -653,7 +681,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun undoDocs() = trashAction {
         val undone = Journal.undo(Storage.docJournal(ctx))
         Storage.rescan(ctx, undone.flatMap { listOf(it.from, it.to) })
-        "${files(undone.size)} an ihren alten Platz zurückgelegt"
+        "${files(undone.size)} an ihren alten Platz zurückgelegt" + blocked(Storage.docJournal(ctx))
+    }
+
+    /** Zusatz zur Meldung, wenn beim Zurücknehmen etwas liegen geblieben ist. */
+    private fun blocked(journal: File): String {
+        val left = Journal.pending(journal)
+        return if (left == 0) "" else " · ${files(left)} nicht, am alten Platz liegt schon etwas"
     }
 
     /** Legt WhatsApp-Bilder ins Album „WhatsApp behalten“, damit keine Regel sie mehr empfiehlt. */

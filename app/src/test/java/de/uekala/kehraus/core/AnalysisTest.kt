@@ -157,4 +157,52 @@ class AnalysisTest {
         assertEquals(setOf("a.jpg", "b.bin"), Orphans.filesOf(report, orphan).map { it.name }.toSet())
         assertTrue(Orphans.find(report, setOf("com.da.app")).isEmpty())
     }
+
+    @Test
+    fun `Kopien dürfen nur weg, solange das Original unverändert da ist`() {
+        val content = bytes(200_000)
+        val keep = file("DCIM/Camera/a.jpg", content)
+        val copy = file("Download/a.jpg", content)
+        val group = dups().single()
+        assertEquals(keep.absolutePath, group.keep.path)
+        assertEquals(listOf(copy.absolutePath), Duplicates.confirmed(group).map { it.path })
+        assertTrue(Duplicates.confirmed(group, Protection(files = setOf(copy.absolutePath))).isEmpty())
+
+        // Gleiche Größe und Änderungszeit, aber anderer Inhalt.
+        val modified = keep.lastModified()
+        keep.writeBytes(content.copyOf().also { it[150_000] = (it[150_000] + 1).toByte() })
+        keep.setLastModified(modified)
+        assertTrue(Duplicates.confirmed(group).isEmpty())
+
+        keep.delete()
+        assertTrue(Duplicates.confirmed(group).isEmpty())
+        assertTrue(copy.isFile)
+    }
+
+    @Test
+    fun `gemerkte Prüfsummen gelten für die Vorschau, nie für das Verschieben`() {
+        val content = bytes(200_000)
+        val a = file("DCIM/Camera/a.jpg", content)
+        val b = file("Download/a.jpg", content)
+        val store = File(root, "Android/data/pruefsummen.tsv")
+        val trash = Trash(File(root, "Kehraus/Papierkorb"))
+        val engine = Engine(root, trash, HashCache(store))
+        val rule = RuleConfig(RuleId.DUPLICATES, enabled = true)
+        val now = System.currentTimeMillis()
+        assertEquals(1, engine.preview(rule, now).size)
+        // Zwei Dateien, je einmal der Anfang und einmal ganz.
+        assertEquals(4, HashCache(store).load().size)
+
+        val modified = b.lastModified()
+        b.writeBytes(content.copyOf().also { it[150_000] = (it[150_000] + 1).toByte() })
+        b.setLastModified(modified)
+        assertEquals("aus dem Speicher", 1, engine.preview(rule, now).size)
+        assertEquals("frisch gelesen", 0, engine.trash(listOf(rule), RunOptions(), now).moved)
+        assertTrue(a.isFile && b.isFile)
+
+        // Neue Änderungszeit: Die Vorschau liest neu und vergisst den alten Eintrag.
+        b.setLastModified(modified + 5000)
+        assertEquals(0, engine.preview(rule, now).size)
+        assertEquals(4, HashCache(store).load().size)
+    }
 }

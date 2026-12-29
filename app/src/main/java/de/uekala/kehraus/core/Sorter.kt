@@ -1,6 +1,8 @@
 package de.uekala.kehraus.core
 
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
 data class Move(val from: String, val to: String)
 
@@ -53,6 +55,9 @@ object DownloadSorter {
  * damit sie sich später geschlossen zurücknehmen lässt. Gelöscht wird hier nie etwas.
  */
 object Journal {
+    /** App und Hintergrundlauf dürfen sich beim Schreiben der Liste nicht in die Quere kommen. */
+    private val LOCK = Any()
+
     /** Zurückgelegte Dateien mit ihrer Änderungszeit: Sie bleiben liegen, bis [forgetKept] die Liste verwirft. */
     private fun keptFile(journal: File) = File(journal.path + ".bleibt")
 
@@ -80,62 +85,126 @@ object Journal {
     /**
      * Führt die Verschiebungen aus und hängt sie an [journal] an. Liefert, was wirklich verschoben wurde.
      * Was der Nutzer zurückgelegt hat, bleibt liegen.
+     *
+     * Jede Zeile steht schon vor dem Verschieben in der Liste, zunächst als unbestätigt. Bricht der Lauf ab,
+     * lässt sich trotzdem alles zurücklegen. Am Ende werden die Zeilen bestätigt und Fehlgeschlagenes gestrichen.
      */
-    fun apply(moves: List<Move>, journal: File): List<Move> {
+    fun apply(moves: List<Move>, journal: File): List<Move> = synchronized(LOCK) {
+        val todo = open(moves, journal)
+        if (todo.isEmpty()) return emptyList()
+        val before = read(journal)
+        // Reste einer beim Abbruch nur halb geschriebenen Zeile entfernen, sonst klebte die nächste daran.
+        if (journal.isFile && journal.length() > 0 && !journal.readText(Charsets.UTF_8).endsWith("\n")) save(before, journal)
         val done = ArrayList<Move>()
-        for (m in open(moves, journal)) {
+        var tried = false
+        for (m in todo) {
             val from = File(m.from)
             if (!from.isFile) continue
             val target = free(File(m.to))
             target.parentFile?.mkdirs()
-            if (from.renameTo(target)) done.add(Move(m.from, target.absolutePath))
+            val move = Move(m.from, target.absolutePath)
+            try {
+                append(Entry(move, from.lastModified(), from.length()), journal)
+            } catch (e: IOException) {
+                // Ohne Eintrag kein Verschieben. Schon Verschobenes steht in der Liste und wird gemeldet.
+                if (done.isEmpty()) throw e
+                break
+            }
+            tried = true
+            if (from.renameTo(target)) done.add(move)
         }
-        if (done.isNotEmpty()) {
-            journal.parentFile?.mkdirs()
-            journal.appendText(done.joinToString("") { "${it.from}\t${it.to}\n" }, Charsets.UTF_8)
-        }
-        return done
+        // Klappt das nicht, bleiben die unbestätigten Zeilen stehen; zurücklegen geht damit auch.
+        if (tried) runCatching { save(before + done.map { Entry(it) }, journal) }
+        done
     }
 
     /** Wie viele Verschiebungen sich zurücknehmen lassen. */
     fun pending(journal: File): Int = targets(journal).size
 
     /** Volle Pfade der einsortierten Dateien, die sich zurücklegen lassen. */
-    fun targets(journal: File): Set<String> = read(journal).map { it.to }.filter { File(it).isFile }.toSet()
+    fun targets(journal: File): Set<String> = read(journal).filter { it.inPlace() }.map { it.move.to }.toSet()
 
     /**
      * Legt alles zurück, was noch an seinem einsortierten Platz liegt. Dateien, die inzwischen
      * weiterbewegt oder gelöscht wurden, werden übersprungen. Leer gewordene Zielordner verschwinden.
+     * Ist der alte Platz belegt, bleibt die Datei liegen und in der Liste, für einen späteren Versuch.
      * Zurückgelegtes merkt sich die Sortierung, sonst räumte es der nächste Lauf gleich wieder weg.
      * Mit [only] (volle Pfade am einsortierten Platz) nur diese Dateien; der Rest bleibt einsortiert.
      */
-    fun undo(journal: File, only: Set<String>? = null): List<Move> {
+    fun undo(journal: File, only: Set<String>? = null): List<Move> = synchronized(LOCK) {
         val undone = ArrayList<Move>()
-        val (chosen, rest) = read(journal).partition { only == null || it.to in only }
-        for (m in chosen.asReversed()) {
-            val now = File(m.to)
-            val back = File(m.from)
-            if (!now.isFile || back.exists()) continue
+        val left = ArrayList<Entry>()
+        for (e in read(journal).asReversed()) {
+            if (only != null && e.move.to !in only) {
+                left.add(e)
+                continue
+            }
+            if (!e.inPlace()) continue
+            val now = File(e.move.to)
+            val back = File(e.move.from)
+            if (back.exists()) {
+                left.add(e)
+                continue
+            }
             back.parentFile?.mkdirs()
             if (now.renameTo(back)) {
-                undone.add(m)
+                undone.add(e.move)
                 now.parentFile?.let { if (it.list()?.isEmpty() == true) it.delete() }
+            } else {
+                left.add(e)
             }
         }
         if (undone.isNotEmpty()) {
             keptFile(journal).appendText(undone.joinToString("") { "${File(it.from).lastModified()}\t${it.from}\n" }, Charsets.UTF_8)
         }
-        if (rest.isEmpty()) journal.delete()
-        else journal.writeText(rest.joinToString("") { "${it.from}\t${it.to}\n" }, Charsets.UTF_8)
-        return undone
+        save(left.asReversed(), journal)
+        undone
     }
 
-    private fun read(journal: File): List<Move> =
+    /**
+     * Eine Zeile der Liste. [modified] und [size] stehen nur in unbestätigten Zeilen: Dort ist nicht sicher, ob
+     * die Datei noch verschoben wurde, also muss die am Ziel wirklich dieselbe sein.
+     */
+    private data class Entry(val move: Move, val modified: Long? = null, val size: Long? = null) {
+        fun inPlace(): Boolean {
+            val f = File(move.to)
+            return f.isFile && (modified == null || (f.lastModified() == modified && f.length() == size))
+        }
+
+        fun line(): String = "${move.from}\t${move.to}" + (if (modified == null) "" else "\t$modified\t$size") + "\n"
+    }
+
+    private fun read(journal: File): List<Entry> =
         if (!journal.isFile) emptyList()
         else journal.readLines(Charsets.UTF_8).mapNotNull { line ->
             val p = line.split('\t')
-            if (p.size == 2) Move(p[0], p[1]) else null
+            when (p.size) {
+                2 -> Entry(Move(p[0], p[1]))
+                4 -> Entry(Move(p[0], p[1]), p[2].toLongOrNull() ?: return@mapNotNull null, p[3].toLongOrNull() ?: return@mapNotNull null)
+                else -> null
+            }
         }
+
+    private fun append(entry: Entry, journal: File) {
+        journal.parentFile?.mkdirs()
+        FileOutputStream(journal, true).use { out ->
+            out.write(entry.line().toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+    }
+
+    private fun save(entries: List<Entry>, journal: File) {
+        if (entries.isEmpty()) {
+            journal.delete()
+            return
+        }
+        val tmp = File(journal.path + ".neu")
+        FileOutputStream(tmp).use { out ->
+            out.write(entries.joinToString("") { it.line() }.toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+        if (!tmp.renameTo(journal)) throw IOException("Sortierliste konnte nicht geschrieben werden")
+    }
 
     /** Liegt am Ziel schon etwas, bekommt die Datei eine Nummer: „a (2).pdf". */
     fun free(wanted: File): File {
