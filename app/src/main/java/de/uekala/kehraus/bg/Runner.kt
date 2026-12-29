@@ -41,7 +41,7 @@ object Runner {
         if (!Storage.hasAccess()) return null
         val now = System.currentTimeMillis()
         val opts = options(ctx)
-        var result = Storage.engine().run(Prefs.rules(ctx), opts, now)
+        var result = Storage.engine(ctx).run(Prefs.rules(ctx), opts, now)
         if (Prefs.sortDocs(ctx)) {
             val moved = runCatching { sortDocuments(ctx, now, opts.protection, ocrBudgetMs) }.getOrDefault(emptyList())
             if (moved.isNotEmpty()) {
@@ -108,7 +108,7 @@ object Runner {
     fun trash(ctx: Context, ids: Set<RuleId>, only: Set<String>? = null): RunResult? {
         if (!Storage.hasAccess() || ids.isEmpty()) return null
         val rules = Prefs.rules(ctx).filter { it.id in ids }
-        val result = Storage.engine().trash(rules, options(ctx, confirmed = ids), System.currentTimeMillis(), only)
+        val result = Storage.engine(ctx).trash(rules, options(ctx, confirmed = ids), System.currentTimeMillis(), only)
         runCatching { Storage.history(ctx).record(result) }
         Storage.rescan(ctx, result.changedPaths)
         return result

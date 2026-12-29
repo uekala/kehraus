@@ -8,6 +8,7 @@ import android.os.Environment
 import android.os.StatFs
 import android.provider.Settings
 import de.uekala.kehraus.core.Engine
+import de.uekala.kehraus.core.HashCache
 import de.uekala.kehraus.core.History
 import de.uekala.kehraus.core.Trash
 import java.io.File
@@ -22,7 +23,7 @@ object Storage {
     val root: File get() = Environment.getExternalStorageDirectory()
 
     fun trash(): Trash = Trash(File(root, "Kehraus/Papierkorb"))
-    fun engine(): Engine = Engine(root, trash())
+    fun engine(ctx: Context): Engine = Engine(root, trash(), hashCache(ctx))
 
     fun history(ctx: Context): History = History(File(ctx.filesDir, "verlauf.tsv"))
 
@@ -36,6 +37,9 @@ object Storage {
 
     /** Abdrücke der Fotos für den Vergleich ähnlicher Bilder. Die Zahl steigt, wenn sich die Berechnung ändert. */
     fun printCache(ctx: Context): File = File(ctx.filesDir, "fotoabdruecke-1.tsv")
+
+    /** Prüfsummen für die Duplikat-Suche, nur zum Anzeigen und Zählen. */
+    fun hashCache(ctx: Context): HashCache = HashCache(File(ctx.filesDir, "pruefsummen-1.tsv"))
 
     /** Motiv-Reihen des Bildmodells; neue Datei, wenn sich das Modell ändert. */
     fun motifCache(ctx: Context): File = File(ctx.filesDir, "motive-mobilenet-v3-small-1.tsv")

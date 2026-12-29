@@ -1,5 +1,12 @@
 # Änderungen
 
+## 0.7.1
+
+- Duplikate: Kopien wandern nur noch in den Papierkorb, wenn das Original noch da ist. Vor dem Verschieben vergleicht die App den Inhalt neu; bisher konnten Original und Kopie beide im Papierkorb landen, wenn das Original nach der Analyse weggeräumt wurde
+- „Zurücknehmen“: Liegt am alten Platz schon eine gleichnamige Datei, bleibt die einsortierte liegen und lässt sich später noch zurücklegen. Die Meldung sagt, wie viele das sind
+- Sortieren: Bricht ein Lauf mittendrin ab, lässt sich trotzdem alles zurücknehmen
+- Duplikat-Regel: Unveränderte Dateien liest die App nicht mehr bei jedem Öffnen neu. Das spart Akku und Wartezeit
+
 ## 0.7.0
 
 - Analyse: gleiches Motiv – Fotos derselben Szene oder Sache, auch aus anderem Winkel, die höchstens 20 Minuten auseinander aufgenommen sind, erscheinen als eigene Gruppen unter den ähnlichen Fotos. Erkannt werden sie von einem kleinen Bildmodell (MobileNet V3), das in der App steckt und ohne Internet läuft. Vorgeschlagen zum Behalten ist das schärfste Foto; was weg soll, wählt man je Gruppe per Häkchen selbst aus, mindestens ein Foto bleibt immer

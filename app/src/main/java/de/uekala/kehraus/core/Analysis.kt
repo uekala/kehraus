@@ -1,6 +1,7 @@
 package de.uekala.kehraus.core
 
 import java.io.File
+import java.io.FileOutputStream
 import java.security.MessageDigest
 
 /** Grobe Dateiarten für die Speicher-Analyse. */
@@ -113,6 +114,49 @@ object Analysis {
     }
 }
 
+/** Prüfsumme einer Datei. [full]: über die ganze Datei, sonst nur über den Anfang. */
+data class HashKey(val path: String, val size: Long, val modified: Long, val full: Boolean)
+
+/**
+ * Merkt sich Prüfsummen, damit nicht jede Vorschau alle Kandidaten neu liest. Nur zum Anzeigen und Zählen:
+ * Bevor etwas in den Papierkorb wandert, wird frisch verglichen.
+ */
+class HashCache(private val file: File) {
+    fun load(): Map<HashKey, String> = synchronized(LOCK) {
+        if (!file.isFile) return emptyMap()
+        val out = HashMap<HashKey, String>()
+        for (line in file.readLines(Charsets.UTF_8)) {
+            val p = line.split('\t')
+            if (p.size != 5) continue
+            val modified = p[0].toLongOrNull() ?: continue
+            val size = p[1].toLongOrNull() ?: continue
+            out[HashKey(p[4], size, modified, p[2] == "1")] = p[3]
+        }
+        out
+    }
+
+    /** Schreibt die Datei neu, nur mit [hashes]. Misslingt das, wird beim nächsten Mal eben neu gelesen. */
+    fun save(hashes: Map<HashKey, String>) {
+        synchronized(LOCK) {
+            runCatching {
+                file.parentFile?.mkdirs()
+                val fresh = File(file.path + ".neu")
+                FileOutputStream(fresh).bufferedWriter(Charsets.UTF_8).use { w ->
+                    for ((k, hash) in hashes) {
+                        if (k.modified <= 0 || '\t' in k.path || '\n' in k.path || '\r' in k.path) continue
+                        w.write("${k.modified}\t${k.size}\t${if (k.full) 1 else 0}\t$hash\t${k.path}\n")
+                    }
+                }
+                fresh.renameTo(file)
+            }
+        }
+    }
+
+    private companion object {
+        val LOCK = Any()
+    }
+}
+
 /** Dateien mit exakt gleichem Inhalt: [keep] bleibt, [copies] können weg. */
 data class DupGroup(val size: Long, val keep: FileInfo, val copies: List<FileInfo>) {
     val wasted: Long get() = size * copies.size
@@ -121,30 +165,51 @@ data class DupGroup(val size: Long, val keep: FileInfo, val copies: List<FileInf
 object Duplicates {
     private const val HEAD = 64 * 1024
 
+    /** Nach so vielen neu gelesenen Dateien wird zwischengespeichert, falls die App beendet wird. */
+    private const val SAVE_EVERY = 200
+
     /**
      * Sucht unter den [files] Gruppen mit gleichem Inhalt. Verglichen wird erst die Größe, dann der Anfang,
      * dann die ganze Datei – so werden nur echte Kandidaten vollständig gelesen.
      *
      * Nicht angefasst werden versteckte Dateien, Ordner anderer Apps unter `Android/` (außer WhatsApp und
      * Telegram) und alles auf der Schutzliste: Solche Dateien können das Original sein, aber nie die Kopie.
+     *
+     * Mit [cache] kommen Prüfsummen unveränderter Dateien aus dem Speicher – nur für Anzeige und Zählen.
      */
     fun find(
         files: List<FileInfo>,
         root: String,
         protection: Protection = Protection(),
         minSize: Long = 16 * 1024,
+        cache: HashCache? = null,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): List<DupGroup> {
         val bySize = files.filter { it.size >= minSize && eligible(relative(it.path, root)) }
             .groupBy { it.size }.values.filter { it.size > 1 }
         val total = bySize.sumOf { it.size }
         var done = 0
+        val known = cache?.load().orEmpty()
+        val used = HashMap<HashKey, String>()
+        var fresh = 0
+        fun hash(f: FileInfo, full: Boolean): String? {
+            val key = HashKey(f.path, f.size, f.modified, full)
+            val value = known[key] ?: hash(f.path, if (full) Long.MAX_VALUE else HEAD.toLong())?.also { fresh++ } ?: return null
+            if (cache != null) {
+                used[key] = value
+                if (fresh >= SAVE_EVERY) {
+                    cache.save(known + used)
+                    fresh = 0
+                }
+            }
+            return value
+        }
         val groups = ArrayList<DupGroup>()
         for (sameSize in bySize) {
-            val sameHead = sameSize.groupBy { hash(it.path, HEAD.toLong()) }.filter { it.key != null && it.value.size > 1 }
+            val sameHead = sameSize.groupBy { hash(it, full = false) }.filter { it.key != null && it.value.size > 1 }
             for (candidates in sameHead.values) {
                 val identical = if (candidates.first().size <= HEAD) listOf(candidates)
-                else candidates.groupBy { hash(it.path, Long.MAX_VALUE) }.filter { it.key != null && it.value.size > 1 }.values
+                else candidates.groupBy { hash(it, full = true) }.filter { it.key != null && it.value.size > 1 }.values
                 for (same in identical) {
                     val keep = same.sortedWith(
                         compareBy<FileInfo> { rank(relative(it.path, root)) }.thenBy { it.modified }.thenBy { it.path.length }.thenBy { it.path }
@@ -156,7 +221,26 @@ object Duplicates {
             done += sameSize.size
             onProgress(done, total)
         }
+        // Nur behalten, was noch gebraucht wird – Einträge gelöschter Dateien fallen so weg.
+        if (cache != null && used != known) cache.save(used)
         return groups.sortedByDescending { it.wasted }
+    }
+
+    /**
+     * Die Kopien aus [group], die jetzt noch weg dürfen: Das Original liegt an seinem Platz, und der Inhalt ist
+     * frisch gelesen gleich. Seit der Analyse kann das Original im Papierkorb gelandet oder geändert worden sein.
+     */
+    fun confirmed(group: DupGroup, protection: Protection = Protection()): List<FileInfo> {
+        val keep = File(group.keep.path)
+        if (!keep.isFile) return emptyList()
+        val size = keep.length()
+        val candidates = group.copies.filter { c ->
+            val f = File(c.path)
+            c.path != group.keep.path && f.isFile && f.length() == size && !protection.covers(f)
+        }
+        if (candidates.isEmpty()) return emptyList()
+        val wanted = hash(group.keep.path, Long.MAX_VALUE) ?: return emptyList()
+        return candidates.filter { hash(it.path, Long.MAX_VALUE) == wanted }
     }
 
     private fun relative(path: String, root: String): String = path.removePrefix(root).trimStart('/')

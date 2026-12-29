@@ -165,4 +165,51 @@ class SorterTest {
         assertFalse(a.exists() || b.exists() || c.exists())
         assertTrue(inApp.exists() && hidden.exists() && other.exists())
     }
+
+    @Test
+    fun `ist der alte Platz belegt, bleibt der Rückweg erhalten`() {
+        file("Download/a.pdf", 30, "alt")
+        sort()
+        val neu = file("Download/a.pdf", 0, "neu")
+
+        assertEquals(0, DownloadSorter.undo(journal).size)
+        assertEquals(1, DownloadSorter.pending(journal))
+        assertEquals("neu", neu.readText())
+
+        neu.delete()
+        assertEquals(1, DownloadSorter.undo(journal).size)
+        assertEquals("alt", neu.readText())
+        assertFalse(journal.exists())
+    }
+
+    @Test
+    fun `nach einem Abbruch lässt sich nur wirklich Verschobenes zurücklegen`() {
+        val moved = file("Download/Dokumente/a.pdf", 30)
+        val foreign = file("Download/Dokumente/b.pdf", 3, "fremd")
+        val from = File(root, "Download").absolutePath
+        journal.parentFile!!.mkdirs()
+        // Stand mitten im Lauf: a ist verschoben, b nicht mehr; die dritte Zeile ist nur halb geschrieben.
+        journal.writeText(
+            "$from/a.pdf\t${moved.path}\t${moved.lastModified()}\t${moved.length()}\n" +
+                "$from/b.pdf\t${foreign.path}\t${now - 30 * day}\t1\n$from/c.p",
+        )
+        assertEquals(1, DownloadSorter.pending(journal))
+
+        file("Download/d.pdf", 30)
+        assertEquals(1, sort().size)
+        assertEquals(2, DownloadSorter.pending(journal))
+
+        assertEquals(2, DownloadSorter.undo(journal).size)
+        assertTrue(File(root, "Download/a.pdf").isFile && File(root, "Download/d.pdf").isFile)
+        assertTrue(foreign.isFile)
+    }
+
+    @Test
+    fun `Bearbeitetes lässt sich nach einem vollständigen Lauf zurücklegen`() {
+        val a = file("Download/a.pdf", 30)
+        sort()
+        file("Download/Dokumente/a.pdf", 0, "bearbeitet")
+        assertEquals(1, DownloadSorter.undo(journal).size)
+        assertEquals("bearbeitet", a.readText())
+    }
 }
