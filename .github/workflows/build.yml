@@ -13,6 +13,8 @@ on:
       - 'docs/**'
       - 'tools/bilder/**'
       - '.github/workflows/app-bilder.yml'
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
   pull_request:
   workflow_dispatch:
     inputs:

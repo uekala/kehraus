@@ -11,3 +11,7 @@ local.properties
 *.keystore
 *.p12
 signing/
+# iOS
+ios/Kehraus.xcodeproj/
+ios/Kern/.build/
+ios/Kern/.swiftpm/
