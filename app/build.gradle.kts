@@ -72,7 +72,7 @@ dependencies {
     // Texterkennung für Belege, läuft komplett auf dem Gerät (Modell in der App enthalten).
     implementation("com.google.mlkit:text-recognition:16.0.1")
     // Gleiches Motiv: Bildmodell (MobileNet V3 small, assets/motiv) über MediaPipe, läuft auf dem Gerät.
-    implementation("com.google.mediapipe:tasks-vision:1.4.0")
+    implementation("com.google.mediapipe:tasks-vision:1.5.0")
 
     // Videos auf dem Gerät verkleinern.
     val media3 = "1.11.2"
